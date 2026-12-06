@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Repaso de roscos</title>
+<meta name="theme-color" content="#1d4ed8">
+<style>
+:root{
+  --bg:#f6f7fb;--card:#ffffff;--text:#16181d;--muted:#5e6472;--line:#e3e6ee;
+  --accent:#1d4ed8;--accent-text:#fff;--ok:#15803d;--ok-bg:#dcfce7;--ko:#b91c1c;--ko-bg:#fee2e2;
+  --pass:#a16207;--pass-bg:#fef3c7;--none:#e5e7eb;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1115;--card:#1a1d24;--text:#e9ebf0;--muted:#9aa1ae;--line:#2b303a;
+  --accent:#3b82f6;--accent-text:#fff;--ok:#4ade80;--ok-bg:#14361f;--ko:#f87171;--ko-bg:#3d1717;
+  --pass:#fbbf24;--pass-bg:#3a2d0b;--none:#2b303a;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:10px 16px}
+header h1{font-size:17px;margin:0;flex:1}
+header button{background:none;border:0;color:var(--accent);font-size:15px;padding:6px 4px;cursor:pointer}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:14px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+textarea{min-height:70px;resize:vertical}
+button.btn{font:inherit;font-weight:600;border:0;border-radius:12px;padding:13px 16px;cursor:pointer;background:var(--accent);color:var(--accent-text);width:100%}
+button.btn.sec{background:var(--none);color:var(--text)}
+button.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
+.chip.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.ep{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.ep b{display:block;margin-bottom:8px}
+.letras{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-bottom:14px}
+.L{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--accent);color:var(--accent-text)}
+.L.acertada{background:var(--ok);color:var(--card)}
+.L.fallada{background:var(--ko);color:var(--card)}
+.L.pasada{background:var(--pass);color:var(--card)}
+.L.actual{outline:3px solid var(--text);outline-offset:1px}
+.L.no{background:var(--none);color:var(--muted)}
+.pregunta{font-size:20px;line-height:1.4;min-height:6em}
+.pregunta .con{display:block;font-weight:700;color:var(--accent);margin-bottom:6px}
+.respuesta{font-size:24px;font-weight:700;text-align:center;padding:14px;border-radius:12px;background:var(--bg);margin:14px 0;word-break:break-word}
+.tres{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.tres button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:16px 4px;cursor:pointer}
+.b-ok{background:var(--ok-bg);color:var(--ok)}
+.b-ko{background:var(--ko-bg);color:var(--ko)}
+.b-pa{background:var(--pass-bg);color:var(--pass)}
+.marcador{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.marcador div{background:var(--bg);border-radius:12px;padding:12px;text-align:center}
+.marcador .n{font-size:28px;font-weight:800}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+.tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;white-space:nowrap}
+.tag.acertada{background:var(--ok-bg);color:var(--ok)}
+.tag.fallada{background:var(--ko-bg);color:var(--ko)}
+.tag.pasada,.tag.no{background:var(--pass-bg);color:var(--pass)}
+.palabra{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px}
+.palabra .top{display:flex;gap:10px;align-items:flex-start}
+.palabra .top input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:3px}
+.palabra .def{font-size:14px;color:var(--muted);margin-top:4px}
+.palabra .extra{display:none;margin-top:8px}
+.palabra.sel .extra{display:block}
+.existente{background:var(--pass-bg);border-radius:10px;padding:10px;margin-top:8px;font-size:14px}
+.existente ul{margin:6px 0 0;padding-left:18px}
+.estado{font-size:13px;font-weight:600;margin-top:6px}
+.estado.ok{color:var(--ok)}.estado.ko{color:var(--ko)}
+.aviso{background:var(--pass-bg);color:var(--text);border-radius:12px;padding:12px;font-size:14px;margin-bottom:14px}
+.hidden{display:none!important}
+.gap{height:10px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <button id="bVolver" class="hidden" aria-label="Volver">‹ Volver</button>
+  <h1 id="titulo">Repaso de roscos</h1>
+  <button id="bPend">Pendientes <span id="nPend"></span></button>
+  <button id="bAjustes" aria-label="Ajustes">⚙</button>
+</header>
+<main>
+
+<!-- INICIO -->
+<section id="vInicio">
+  <div class="card">
+    <h2>Elige programa</h2>
+    <div class="chips" id="filtroPrograma">
+      <button class="chip on" data-p="">Todos</button>
+      <button class="chip" data-p="pasapalabra">Pasapalabra</button>
+      <button class="chip" data-p="ruedalaletra">Rueda la Letra</button>
+    </div>
+    <label for="fecha">Fecha de emisión</label>
+    <div class="row">
+      <button class="btn sec" id="bAnt" style="flex:0 0 52px">‹</button>
+      <input type="date" id="fecha">
+      <button class="btn sec" id="bSig" style="flex:0 0 52px">›</button>
+    </div>
+    <div id="episodios"></div>
+  </div>
+  <div class="card">
+    <h2>Sin elegir fecha</h2>
+    <button class="btn sec" id="bAzar">Programa al azar que no haya repasado</button>
+  </div>
+</section>
+
+<!-- JUEGO -->
+<section id="vJuego" class="hidden">
+  <div class="card">
+    <div class="letras" id="ruedaLetras"></div>
+    <div class="muted" id="vueltaInfo"></div>
+    <div class="pregunta" id="pregunta"></div>
+    <div id="zonaVer"><button class="btn" id="bVer">Ver respuesta</button></div>
+    <div id="zonaResp" class="hidden">
+      <div class="respuesta" id="respuesta"></div>
+      <div class="tres">
+        <button class="b-ok" data-r="acertada">Acerté</button>
+        <button class="b-ko" data-r="fallada">Fallé</button>
+        <button class="b-pa" data-r="pasada">Pasé</button>
+      </div>
+    </div>
+  </div>
+  <button class="btn sec" id="bTerminar">Terminar aquí</button>
+</section>
+
+<!-- RESULTADOS -->
+<section id="vResultados" class="hidden">
+  <div class="card">
+    <h2 id="resTitulo">Resultado</h2>
+    <div class="marcador" id="marcador"></div>
+  </div>
+  <div class="card">
+    <h2>Letra a letra</h2>
+    <table id="tablaRes"></table>
+  </div>
+  <div class="card">
+    <h2>Enviar a Anki</h2>
+    <div class="muted">Marca las palabras que quieras añadir. Puedes corregir la palabra y la definición y elegir el mazo.</div>
+    <div class="row" style="margin-top:10px">
+      <button class="chip" id="selFallos">Fallos y pasadas</button>
+      <button class="chip" id="selNada">Ninguna</button>
+    </div>
+    <div id="listaPalabras"></div>
+    <div class="gap"></div>
+    <button class="btn" id="bEnviar">Enviar a Anki</button>
+    <div class="gap"></div>
+    <button class="btn sec" id="bGuardarPend">Guardar en pendientes (para más tarde)</button>
+    <div id="envioInfo" class="muted" style="margin-top:8px"></div>
+  </div>
+  <button class="btn sec" id="bOtro">Repasar otro</button>
+</section>
+
+<!-- PENDIENTES -->
+<section id="vPendientes" class="hidden">
+  <div class="card">
+    <h2>Palabras pendientes de añadir</h2>
+    <div class="muted">Se guardan en este navegador. Puedes enviarlas a Anki cuando esté disponible o descargarlas en un fichero para importarlo en Anki de escritorio.</div>
+    <div id="listaPend"></div>
+    <div class="gap"></div>
+    <button class="btn" id="bEnviarPend">Enviar las marcadas a Anki</button>
+    <div class="gap"></div>
+    <button class="btn sec" id="bTsv">Descargar fichero para importar (.txt)</button>
+    <div class="gap"></div>
+    <button class="btn sec" id="bBorrarPend">Quitar las marcadas de la lista</button>
+    <div id="pendInfo" class="muted" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<!-- AJUSTES -->
+<section id="vAjustes" class="hidden">
+  <div class="card">
+    <h2>Conexión con Anki</h2>
+    <div class="muted">En Android: AnkiDroid + la app <b>AnkiConnect Android</b>, con el servicio en marcha y, en sus ajustes, <i>CORS Host</i> = <code id="miOrigen"></code>. En el ordenador: Anki con el complemento AnkiConnect y ese origen en <code>webCorsOriginList</code>.</div>
+    <label for="cfgUrl">Dirección de AnkiConnect</label>
+    <input id="cfgUrl">
+    <label for="cfgModelo">Tipo de nota</label>
+    <input id="cfgModelo">
+    <div class="row">
+      <div><label for="cfgFPal">Campo palabra</label><input id="cfgFPal"></div>
+      <div><label for="cfgFIni">Campo inicial</label><input id="cfgFIni"></div>
+      <div><label for="cfgFDef">Campo definición</label><input id="cfgFDef"></div>
+    </div>
+    <label for="cfgMazo">Mazo por defecto</label>
+    <input id="cfgMazo" list="dlMazos">
+    <datalist id="dlMazos"></datalist>
+    <div class="gap"></div>
+    <button class="btn" id="bGuardarCfg">Guardar</button>
+    <div class="gap"></div>
+    <button class="btn sec" id="bProbar">Probar conexión</button>
+    <div id="cfgInfo" class="estado"></div>
+  </div>
+</section>
+
+</main>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const ORDEN = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ';
+const NOMBRE_PROG = {pasapalabra:'Pasapalabra', ruedalaletra:'Rueda la Letra'};
+const NOMBRE_JUEGO = {rosco:'rosco', alaz:'AlaZ', rueda:'rueda'};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- almacenamiento local (con try/catch) ----------
+const store = {
+  get(k, def){ try{ const v = localStorage.getItem('repaso.'+k); return v == null ? def : JSON.parse(v); }catch(e){ return def; } },
+  set(k, v){ try{ localStorage.setItem('repaso.'+k, JSON.stringify(v)); }catch(e){} }
+};
+const CFG_DEF = {url:'http://localhost:8765', modelo:'Definición', fPal:'Palabra', fIni:'Inicial', fDef:'Definicion', mazo:'PasapalabraDefiniciones'};
+let cfg = Object.assign({}, CFG_DEF, store.get('cfg', {}));
+
+// ---------- estado ----------
+let indice = [];
+let filtro = '';
+let partida = null;   // {ep, concursante, juego, filas, cola, vuelta, idx, mis:{}}
+let mazos = store.get('mazos', []);
+
+// ---------- navegación ----------
+const vistas = ['vInicio','vJuego','vResultados','vPendientes','vAjustes'];
+let vistaActual = 'vInicio', vistaPrevia = 'vInicio';
+function ver(v, titulo){
+  if (v !== vistaActual && (v === 'vPendientes' || v === 'vAjustes') && vistaActual !== 'vPendientes' && vistaActual !== 'vAjustes') vistaPrevia = vistaActual;
+  vistas.forEach(x => $('#'+x).classList.toggle('hidden', x !== v));
+  vistaActual = v;
+  $('#titulo').textContent = titulo || 'Repaso de roscos';
+  $('#bVolver').classList.toggle('hidden', v === 'vInicio');
+  window.scrollTo(0,0);
+}
+$('#bVolver').onclick = () => {
+  if (vistaActual === 'vJuego') { if (confirm('¿Salir sin terminar?')) ver('vInicio'); return; }
+  if ((vistaActual === 'vPendientes' || vistaActual === 'vAjustes') && vistaPrevia !== vistaActual) {
+    const t = {vJuego: partida && tituloPartida(), vResultados: 'Resultados'}[vistaPrevia];
+    ver(vistaPrevia, t); return;
+  }
+  ver('vInicio');
+};
+$('#bAjustes').onclick = () => { cargarCfg(); ver('vAjustes','Ajustes'); };
+$('#bPend').onclick = () => { pintarPendientes(); ver('vPendientes','Pendientes'); };
+
+// ---------- inicio ----------
+async function init(){
+  try {
+    indice = await (await fetch('datos/indice.json', {cache:'no-cache'})).json();
+  } catch(e) {
+    $('#episodios').innerHTML = '<p class="muted">No se pudo cargar el índice de programas.</p>'; return;
+  }
+  const fechas = indice.map(e => e.f).sort();
+  $('#fecha').min = fechas[0]; $('#fecha').max = fechas[fechas.length-1];
+  $('#fecha').value = store.get('ultimaFecha', fechas[fechas.length-1]);
+  pintarEpisodios();
+  actualizarNPend();
+}
+function epsFiltrados(){ return indice.filter(e => !filtro || e.p === filtro); }
+$$('#filtroPrograma .chip').forEach(b => b.onclick = () => {
+  $$('#filtroPrograma .chip').forEach(x => x.classList.toggle('on', x === b));
+  filtro = b.dataset.p; pintarEpisodios();
+});
+$('#fecha').onchange = () => { store.set('ultimaFecha', $('#fecha').value); pintarEpisodios(); };
+function moverFecha(dir){
+  const f = $('#fecha').value;
+  const fs = [...new Set(epsFiltrados().map(e => e.f))].sort();
+  let n = dir > 0 ? fs.find(x => x > f) : [...fs].reverse().find(x => x < f);
+  if (n) { $('#fecha').value = n; store.set('ultimaFecha', n); pintarEpisodios(); }
+}
+$('#bAnt').onclick = () => moverFecha(-1);
+$('#bSig').onclick = () => moverFecha(1);
+
+function hechos(){ return store.get('hechos', {}); }
+function fechaLarga(f){
+  const [a,m,d] = f.split('-').map(Number);
+  return new Date(a, m-1, d).toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+function pintarEpisodios(){
+  const f = $('#fecha').value;
+  const eps = epsFiltrados().filter(e => e.f === f);
+  const cont = $('#episodios');
+  if (!eps.length) {
+    cont.innerHTML = '<p class="muted">No hay ningún programa con rosco, AlaZ o rueda en esa fecha. Usa ‹ › para ir a la fecha anterior o siguiente con datos.</p>';
+    return;
+  }
+  const h = hechos();
+  cont.innerHTML = eps.map(e => {
+    const juego = e.c[0][1];
+    return `<div class="ep"><b>${NOMBRE_PROG[e.p]} · programa ${e.n}</b>
+      <div class="muted" style="margin:-4px 0 8px">${esc(fechaLarga(e.f))}</div>
+      <div class="chips">${e.c.map(([n, j]) => {
+        const r = h[e.k+'|'+n];
+        return `<button class="chip" data-k="${esc(e.k)}" data-c="${esc(n)}">Empezar ${NOMBRE_JUEGO[j]} de ${esc(n)}${r ? ` · ${r}` : ''}</button>`;
+      }).join('')}</div></div>`;
+  }).join('');
+  $$('#episodios .chip').forEach(b => b.onclick = () => empezar(b.dataset.k, b.dataset.c));
+}
+$('#bAzar').onclick = () => {
+  const h = hechos();
+  const opciones = [];
+  epsFiltrados().forEach(e => e.c.forEach(([n]) => { if (!h[e.k+'|'+n]) opciones.push([e, n]); }));
+  if (!opciones.length) { alert('Ya los has repasado todos.'); return; }
+  const [e, n] = opciones[Math.floor(Math.random()*opciones.length)];
+  $('#fecha').value = e.f; pintarEpisodios();
+  empezar(e.k, n);
+};
+
+// ---------- juego ----------
+function sinTildes(s){ return s.toLowerCase().replace(/ñ/g,'\u0001').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u0001/g,'ñ'); }
+function empiezaPor(resp, letra){
+  const l = sinTildes(letra);
+  return resp.split('/').some(r => sinTildes(r.trim()).startsWith(l));
+}
+function tituloPartida(){
+  return `${NOMBRE_JUEGO[partida.juego][0].toUpperCase()+NOMBRE_JUEGO[partida.juego].slice(1)} de ${partida.concursante}`;
+}
+async function empezar(k, concursante){
+  let ep;
+  try { ep = await (await fetch('datos/'+encodeURIComponent(k)+'.json')).json(); }
+  catch(e){ alert('No se pudo cargar el programa.'); return; }
+  const filas = ep.filas.filter(r => r.c === concursante)
+    .sort((a,b) => ORDEN.indexOf(a.l) - ORDEN.indexOf(b.l));
+  // si hay más de una fila por letra, se quedan todas, en orden
+  partida = {k, ep, concursante, juego: (indice.find(e => e.k === k).c.find(c => c[0] === concursante) || [,'rosco'])[1],
+             filas, cola: filas.map((_, i) => i), vuelta: 1, idx: null, mis: {}};
+  ver('vJuego', tituloPartida());
+  siguiente();
+}
+function pintarRueda(){
+  $('#ruedaLetras').innerHTML = partida.filas.map((r, i) => {
+    const m = partida.mis[i];
+    const cls = m === 'acertada' || m === 'fallada' ? m : (m === 'pasada' ? 'pasada' : '');
+    return `<div class="L ${cls} ${i === partida.idx ? 'actual' : ''}">${esc(r.l)}</div>`;
+  }).join('');
+}
+function siguiente(){
+  if (!partida.cola.length) {
+    const pasadas = Object.keys(partida.mis).filter(i => partida.mis[i] === 'pasada').map(Number);
+    if (!pasadas.length) return terminar();
+    partida.vuelta++;
+    partida.cola = pasadas;
+  }
+  partida.idx = partida.cola.shift();
+  const r = partida.filas[partida.idx];
+  const con = empiezaPor(r.r, r.l) ? `Con la ${r.l}:` : `Contiene la ${r.l}:`;
+  $('#pregunta').innerHTML = `<span class="con">${esc(con)}</span>${esc(r.d)}`;
+  $('#respuesta').textContent = r.r || '(sin respuesta en los datos)';
+  const quedan = partida.filas.length - Object.values(partida.mis).filter(v => v === 'acertada' || v === 'fallada').length;
+  $('#vueltaInfo').textContent = `Vuelta ${partida.vuelta} · ${quedan === 1 ? 'queda 1 letra' : `quedan ${quedan} letras`}`;
+  $('#zonaVer').classList.remove('hidden');
+  $('#zonaResp').classList.add('hidden');
+  pintarRueda();
+}
+$('#bVer').onclick = () => { $('#zonaVer').classList.add('hidden'); $('#zonaResp').classList.remove('hidden'); };
+$$('#zonaResp .tres button').forEach(b => b.onclick = () => {
+  partida.mis[partida.idx] = b.dataset.r;
+  siguiente();
+});
+$('#bTerminar').onclick = () => { if (confirm('¿Terminar? Las letras que queden se contarán como pasadas.')) terminar(); };
+
+// ---------- resultados ----------
+function etiqueta(v){
+  return {acertada:'acertada', fallada:'fallada', pasada:'pasada', 'no respondida':'no respondida'}[v] || (v || '—');
+}
+function clsTag(v){ return v === 'acertada' ? 'acertada' : v === 'fallada' ? 'fallada' : v ? 'no' : ''; }
+function terminar(){
+  const p = partida;
+  p.filas.forEach((_, i) => { if (!p.mis[i]) p.mis[i] = 'pasada'; });
+  const cuenta = (arr) => ({a: arr.filter(v => v === 'acertada').length, f: arr.filter(v => v === 'fallada').length});
+  const yo = cuenta(Object.values(p.mis));
+  const hayDatos = p.filas.some(r => r.x);
+  const el = cuenta(p.filas.map(r => r.x));
+  const total = p.filas.length;
+  const h = hechos(); h[p.k+'|'+p.concursante] = `${yo.a}/${total}`; store.set('hechos', h);
+  $('#resTitulo').textContent = `${tituloPartida()} · ${NOMBRE_PROG[p.ep.programa]} ${p.ep.num}`;
+  $('#marcador').innerHTML = `
+    <div><div class="muted">Tú</div><div class="n">${yo.a}</div><div class="muted">acertadas de ${total} · ${yo.f} fallos · ${total-yo.a-yo.f} pasadas</div></div>
+    <div><div class="muted">${esc(p.concursante)}</div>${hayDatos
+      ? `<div class="n">${el.a}</div><div class="muted">acertadas · ${el.f} fallos · ${total-el.a-el.f} sin responder</div>`
+      : `<div class="n">—</div><div class="muted">No hay datos de lo que hizo en antena</div>`}</div>`;
+  $('#tablaRes').innerHTML = `<tr><th></th><th>Respuesta</th><th>Tú</th>${hayDatos ? `<th>${esc(p.concursante)}</th>` : ''}</tr>` +
+    p.filas.map((r, i) => `<tr><td><b>${esc(r.l)}</b></td><td>${esc(r.r)}</td>
+      <td><span class="tag ${clsTag(p.mis[i])}">${etiqueta(p.mis[i])}</span></td>
+      ${hayDatos ? `<td><span class="tag ${clsTag(r.x)}">${etiqueta(r.x)}</span></td>` : ''}</tr>`).join('');
+  p.items = p.filas.map((r, i) => ({
+    sel: p.mis[i] !== 'acertada', palabra: r.r, letra: r.l, def: r.d, mazo: cfg.mazo, tipo: r.t,
+    origen: `${NOMBRE_PROG[p.ep.programa]} ${p.ep.num} (${p.ep.fecha})`, estado: '', existentes: null
+  }));
+  pintarItems($('#listaPalabras'), p.items, 'res');
+  $('#envioInfo').textContent = '';
+  ver('vResultados', 'Resultados');
+  cargarMazos();
+}
+$('#selFallos').onclick = () => { partida.items.forEach((it, i) => it.sel = partida.mis[i] !== 'acertada'); pintarItems($('#listaPalabras'), partida.items, 'res'); };
+$('#selNada').onclick = () => { partida.items.forEach(it => it.sel = false); pintarItems($('#listaPalabras'), partida.items, 'res'); };
+$('#bOtro').onclick = () => { pintarEpisodios(); ver('vInicio'); };
+
+function opcionesMazo(actual){
+  const lista = [...new Set([actual, cfg.mazo, ...mazos].filter(Boolean))];
+  return lista.map(m => `<option ${m === actual ? 'selected' : ''}>${esc(m)}</option>`).join('');
+}
+function pintarItems(cont, items, pref){
+  cont.innerHTML = items.map((it, i) => `
+    <div class="palabra ${it.sel ? 'sel' : ''}" data-i="${i}">
+      <div class="top">
+        <input type="checkbox" ${it.sel ? 'checked' : ''} aria-label="Seleccionar ${esc(it.palabra)}">
+        <div style="flex:1;min-width:0">
+          <b>${esc(it.letra)} · ${esc(it.palabra)}</b>
+          <div class="def">${esc(it.def)}</div>
+          ${it.origen && pref === 'pend' ? `<div class="muted" style="font-size:12px">${esc(it.origen)} · ${esc(it.mazo)}</div>` : ''}
+        </div>
+      </div>
+      <div class="extra">
+        <label>Palabra</label><input data-f="palabra" value="${esc(it.palabra)}">
+        <label>Definición</label><textarea data-f="def">${esc(it.def)}</textarea>
+        <label>Mazo</label><select data-f="mazo">${opcionesMazo(it.mazo)}</select>
+        ${it.existentes && it.existentes.length ? `<div class="existente"><b>Ya existe en Anki:</b><ul>${
+          it.existentes.map(n => `<li><b>${esc(n.palabra)}</b>: ${esc(textoPlano(n.def))}</li>`).join('')
+        }</ul><div style="margin-top:6px">He puesto <b>${esc(it.palabra)}</b> como palabra nueva. Cámbiala si hace falta y vuelve a pulsar Enviar, o desmárcala si ya la tienes.</div></div>` : ''}
+      </div>
+      ${it.estado ? `<div class="estado ${it.estado.startsWith('✓') ? 'ok' : 'ko'}">${esc(it.estado)}</div>` : ''}
+    </div>`).join('');
+  $$('#'+cont.id+' .palabra').forEach(div => {
+    const it = items[+div.dataset.i];
+    div.querySelector('input[type=checkbox]').onchange = e => { it.sel = e.target.checked; div.classList.toggle('sel', it.sel); };
+    div.querySelectorAll('[data-f]').forEach(inp => inp.oninput = inp.onchange = () => {
+      it[inp.dataset.f] = inp.value;
+      if (inp.dataset.f === 'palabra') { it.existentes = null; it.confirmado = false; }
+    });
+  });
+}
+function textoPlano(html){ const d = document.createElement('div'); d.innerHTML = html; return d.textContent.trim(); }
+
+// ---------- Anki ----------
+async function anki(action, params = {}){
+  const res = await fetch(cfg.url, {method:'POST', headers:{'Content-Type':'text/plain'},
+    body: JSON.stringify({action, version: 6, params})});
+  const j = await res.json();
+  if (j && typeof j === 'object' && 'error' in j) { if (j.error) throw new Error(j.error); return j.result; }
+  return j;
+}
+async function cargarMazos(){
+  try {
+    const m = await anki('deckNames');
+    mazos = m.filter(x => x !== 'Default' && x !== 'Predeterminado').sort((a,b) => a.localeCompare(b, 'es'));
+    store.set('mazos', mazos);
+    $('#dlMazos').innerHTML = mazos.map(x => `<option value="${esc(x)}">`).join('');
+    // repintar selects sin perder lo editado
+    $$('select[data-f=mazo]').forEach(s => { const v = s.value; s.innerHTML = opcionesMazo(v); });
+    return true;
+  } catch(e) { return false; }
+}
+function inicial(letra){ const l = letra.toLowerCase(); return l === 'y' ? 'y griega' : l; }
+function qEsc(s){ return s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\*/g,'\\*').replace(/_/g,'\\_'); }
+function base(p){ return p.replace(/\s*\(\d+\)\s*$/, '').trim(); }
+async function buscarExistentes(palabra){
+  const b = qEsc(base(palabra));
+  const campo = cfg.fPal;
+  const q = `"note:${qEsc(cfg.modelo)}" ("${campo}:${b}" OR "${campo}:${b} (*)")`;
+  const ids = await anki('findNotes', {query: q});
+  if (!ids || !ids.length) return [];
+  const info = await anki('notesInfo', {notes: ids});
+  return info.map(n => ({palabra: n.fields[cfg.fPal]?.value ?? '', def: n.fields[cfg.fDef]?.value ?? ''}));
+}
+function siguienteNumero(palabra, existentes){
+  const b = base(palabra);
+  let max = 0;
+  existentes.forEach(n => {
+    const p = textoPlano(n.palabra);
+    if (p.toLowerCase() === b.toLowerCase()) max = Math.max(max, 1);
+    const m = p.match(/\((\d+)\)\s*$/);
+    if (m && base(p).toLowerCase() === b.toLowerCase()) max = Math.max(max, +m[1]);
+  });
+  return max ? `${b} (${max+1})` : b;
+}
+// Envía los items marcados. Devuelve {anadidas, conflictos, errores, sinConexion}
+async function enviar(items){
+  const out = {anadidas:0, conflictos:0, errores:0, sinConexion:false};
+  try { await anki('version'); } catch(e) { out.sinConexion = true; return out; }
+  for (const it of items.filter(x => x.sel && !x.enviada)) {
+    try {
+      if (!it.confirmado) {
+        const ex = await buscarExistentes(it.palabra);
+        const mismo = ex.some(n => textoPlano(n.palabra).toLowerCase() === it.palabra.trim().toLowerCase());
+        if (ex.length && (mismo || !it.existentes)) {
+          it.existentes = ex;
+          it.palabra = mismo ? siguienteNumero(it.palabra, ex) : it.palabra;
+          it.confirmado = true;  // el siguiente Enviar la añade tal cual
+          it.estado = 'Ya hay notas con esta palabra: revisa abajo';
+          out.conflictos++;
+          continue;
+        }
+      }
+      const fields = {};
+      fields[cfg.fPal] = it.palabra.trim();
+      fields[cfg.fIni] = inicial(it.letra);
+      fields[cfg.fDef] = it.def.trim();
+      await anki('addNote', {note: {deckName: it.mazo, modelName: cfg.modelo, fields,
+        options: {allowDuplicate: true}, tags: ['repaso_roscos']}});
+      it.enviada = true; it.sel = false; it.existentes = null;
+      it.estado = `✓ Añadida a ${it.mazo}`;
+      out.anadidas++;
+    } catch(e) {
+      it.estado = 'Error: ' + e.message; out.errores++;
+    }
+  }
+  return out;
+}
+function resumen(o){
+  if (o.sinConexion) return 'No se puede conectar con Anki. Comprueba que AnkiConnect está en marcha y que el CORS Host está bien puesto (Ajustes), o guarda las palabras en pendientes.';
+  const p = [];
+  if (o.anadidas) p.push(`${o.anadidas} añadida${o.anadidas > 1 ? 's' : ''}`);
+  if (o.conflictos) p.push(`${o.conflictos} ya existía${o.conflictos > 1 ? 'n' : ''}: revísalas y pulsa Enviar otra vez`);
+  if (o.errores) p.push(`${o.errores} con error`);
+  return p.join(' · ') || 'No había nada marcado.';
+}
+$('#bEnviar').onclick = async () => {
+  const b = $('#bEnviar'); b.disabled = true; $('#envioInfo').textContent = 'Enviando…';
+  const o = await enviar(partida.items);
+  b.disabled = false;
+  $('#envioInfo').textContent = resumen(o);
+  pintarItems($('#listaPalabras'), partida.items, 'res');
+};
+$('#bGuardarPend').onclick = () => {
+  const sel = partida.items.filter(it => it.sel && !it.enviada);
+  if (!sel.length) { $('#envioInfo').textContent = 'No hay ninguna palabra marcada.'; return; }
+  const pend = store.get('pendientes', []);
+  sel.forEach(it => pend.push({palabra: it.palabra, letra: it.letra, def: it.def, mazo: it.mazo, origen: it.origen}));
+  store.set('pendientes', pend);
+  sel.forEach(it => { it.sel = false; it.estado = '✓ Guardada en pendientes'; });
+  pintarItems($('#listaPalabras'), partida.items, 'res');
+  $('#envioInfo').textContent = `${sel.length} guardada${sel.length > 1 ? 's' : ''} en pendientes.`;
+  actualizarNPend();
+};
+
+// ---------- pendientes ----------
+let pendItems = [];
+function actualizarNPend(){ const n = store.get('pendientes', []).length; $('#nPend').textContent = n ? `(${n})` : ''; }
+function pintarPendientes(){
+  pendItems = store.get('pendientes', []).map(p => Object.assign({sel: true, estado: '', existentes: null}, p));
+  if (!pendItems.length) $('#listaPend').innerHTML = '<p class="muted">No hay palabras pendientes.</p>';
+  else pintarItems($('#listaPend'), pendItems, 'pend');
+  $('#pendInfo').textContent = '';
+  cargarMazos();
+}
+function guardarPendRestantes(){
+  store.set('pendientes', pendItems.filter(it => !it.enviada).map(({palabra, letra, def, mazo, origen}) => ({palabra, letra, def, mazo, origen})));
+  actualizarNPend();
+}
+$('#bEnviarPend').onclick = async () => {
+  const b = $('#bEnviarPend'); b.disabled = true; $('#pendInfo').textContent = 'Enviando…';
+  const o = await enviar(pendItems);
+  b.disabled = false;
+  guardarPendRestantes();
+  $('#pendInfo').textContent = resumen(o);
+  pintarItems($('#listaPend'), pendItems, 'pend');
+};
+$('#bBorrarPend').onclick = () => {
+  const n = pendItems.filter(it => it.sel).length;
+  if (!n || !confirm(`¿Quitar ${n} palabra${n > 1 ? 's' : ''} de pendientes?`)) return;
+  pendItems = pendItems.filter(it => !it.sel);
+  guardarPendRestantes(); pintarPendientes();
+};
+$('#bTsv').onclick = () => {
+  const sel = pendItems.filter(it => it.sel);
+  if (!sel.length) { $('#pendInfo').textContent = 'No hay ninguna palabra marcada.'; return; }
+  const limpio = s => String(s).replace(/[\t\r\n]+/g, ' ').trim();
+  const txt = ['#separator:tab', '#html:true', `#notetype:${cfg.modelo}`, '#deck column:4',
+    ...sel.map(it => [limpio(it.palabra), inicial(it.letra), limpio(it.def), limpio(it.mazo)].join('\t'))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([txt], {type: 'text/plain;charset=utf-8'}));
+  a.download = `pendientes_anki_${new Date().toISOString().slice(0,10)}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  $('#pendInfo').textContent = 'Fichero descargado. En Anki de escritorio: Archivo › Importar. Ojo: así no se comprueba si la palabra ya existe.';
+};
+
+// ---------- ajustes ----------
+function cargarCfg(){
+  $('#miOrigen').textContent = location.origin;
+  $('#cfgUrl').value = cfg.url; $('#cfgModelo').value = cfg.modelo;
+  $('#cfgFPal').value = cfg.fPal; $('#cfgFIni').value = cfg.fIni; $('#cfgFDef').value = cfg.fDef;
+  $('#cfgMazo').value = cfg.mazo; $('#cfgInfo').textContent = '';
+}
+$('#bGuardarCfg').onclick = () => {
+  cfg = {url: $('#cfgUrl').value.trim() || CFG_DEF.url, modelo: $('#cfgModelo').value.trim() || CFG_DEF.modelo,
+         fPal: $('#cfgFPal').value.trim() || CFG_DEF.fPal, fIni: $('#cfgFIni').value.trim() || CFG_DEF.fIni,
+         fDef: $('#cfgFDef').value.trim() || CFG_DEF.fDef, mazo: $('#cfgMazo').value.trim() || CFG_DEF.mazo};
+  store.set('cfg', cfg);
+  $('#cfgInfo').className = 'estado ok'; $('#cfgInfo').textContent = '✓ Guardado';
+};
+$('#bProbar').onclick = async () => {
+  $('#cfgInfo').className = 'estado'; $('#cfgInfo').textContent = 'Probando…';
+  try {
+    await anki('version');
+    const ok = await cargarMazos();
+    const modelos = await anki('modelNames');
+    const hayModelo = modelos.includes(cfg.modelo);
+    $('#cfgInfo').className = 'estado ' + (hayModelo ? 'ok' : 'ko');
+    $('#cfgInfo').textContent = hayModelo
+      ? `✓ Conectado. ${mazos.length} mazos.`
+      : `Conectado, pero no existe el tipo de nota «${cfg.modelo}». Tipos disponibles: ${modelos.join(', ')}`;
+  } catch(e) {
+    $('#cfgInfo').className = 'estado ko';
+    $('#cfgInfo').textContent = 'No se puede conectar: ' + e.message;
+  }
+};
+
+init();
+</script>
+</body>
+</html>
