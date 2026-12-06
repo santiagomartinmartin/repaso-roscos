@@ -38,6 +38,26 @@ button.btn:disabled{opacity:.5;cursor:default}
 .chip.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
 .ep{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
 .ep b{display:block;margin-bottom:8px}
+.ep.hecho{border-color:var(--ok);background:var(--ok-bg)}
+.ep.hecho b::after{content:" ✓";color:var(--ok)}
+.chip.hecho{background:var(--ok-bg);border-color:var(--ok);color:var(--ok);font-weight:600}
+.ep.hecho .chip.hecho{background:var(--card)}
+.cal-nav{display:flex;gap:8px;margin-top:12px}
+.cal-nav .btn{flex:0 0 52px;padding:10px}
+.cal-nav select{flex:1}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}
+.cal .dow{font-size:12px;color:var(--muted);text-align:center;padding:2px 0}
+.cal button{font:inherit;font-size:15px;aspect-ratio:1/1;border-radius:10px;border:1px solid transparent;background:none;color:var(--muted);opacity:.45;cursor:default;position:relative;padding:0}
+.cal button.hay{opacity:1;cursor:pointer;color:var(--text);background:var(--bg);border-color:var(--line)}
+.cal button.parc{background:var(--pass-bg);border-color:var(--pass);color:var(--pass);font-weight:700}
+.cal button.hecho{background:var(--ok);border-color:var(--ok);color:var(--card);font-weight:700}
+.cal button.hecho::after{content:"✓";position:absolute;top:1px;right:4px;font-size:10px}
+.cal button.sel{outline:3px solid var(--accent);outline-offset:1px}
+.leyenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:8px}
+.leyenda i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:4px;vertical-align:-1px;border:1px solid var(--line)}
+.leyenda .d-pend{background:var(--bg)}
+.leyenda .d-parc{background:var(--pass-bg);border-color:var(--pass)}
+.leyenda .d-hecho{background:var(--ok);border-color:var(--ok)}
 .letras{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-bottom:14px}
 .L{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;background:var(--accent);color:var(--accent-text)}
 .L.acertada{background:var(--ok);color:var(--card)}
@@ -97,11 +117,16 @@ a{color:var(--accent)}
       <button class="chip" data-p="pasapalabra">Pasapalabra</button>
       <button class="chip" data-p="ruedalaletra">Rueda la Letra</button>
     </div>
-    <label for="fecha">Fecha de emisión</label>
-    <div class="row">
-      <button class="btn sec" id="bAnt" style="flex:0 0 52px">‹</button>
-      <input type="date" id="fecha">
-      <button class="btn sec" id="bSig" style="flex:0 0 52px">›</button>
+    <div class="cal-nav">
+      <button class="btn sec" id="bAnt" aria-label="Mes anterior">‹</button>
+      <select id="mes" aria-label="Mes"></select>
+      <button class="btn sec" id="bSig" aria-label="Mes siguiente">›</button>
+    </div>
+    <div class="cal" id="cal"></div>
+    <div class="leyenda">
+      <span><i class="d-pend"></i>Por repasar</span>
+      <span><i class="d-parc"></i>A medias</span>
+      <span><i class="d-hecho"></i>Todo repasado</span>
     </div>
     <div id="episodios"></div>
   </div>
@@ -229,6 +254,7 @@ function ver(v, titulo){
   if (v !== vistaActual && (v === 'vPendientes' || v === 'vAjustes') && vistaActual !== 'vPendientes' && vistaActual !== 'vAjustes') vistaPrevia = vistaActual;
   vistas.forEach(x => $('#'+x).classList.toggle('hidden', x !== v));
   vistaActual = v;
+  if (v === 'vInicio' && indice.length) pintarInicio();
   $('#titulo').textContent = titulo || 'Repaso de roscos';
   $('#bVolver').classList.toggle('hidden', v === 'vInicio');
   window.scrollTo(0,0);
@@ -252,25 +278,71 @@ async function init(){
     $('#episodios').innerHTML = '<p class="muted">No se pudo cargar el índice de programas.</p>'; return;
   }
   const fechas = indice.map(e => e.f).sort();
-  $('#fecha').min = fechas[0]; $('#fecha').max = fechas[fechas.length-1];
-  $('#fecha').value = store.get('ultimaFecha', fechas[fechas.length-1]);
-  pintarEpisodios();
+  fechaSel = store.get('ultimaFecha', fechas[fechas.length-1]);
+  mesVista = fechaSel.slice(0, 7);
+  pintarInicio();
   actualizarNPend();
 }
+let fechaSel = '', mesVista = '';
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 function epsFiltrados(){ return indice.filter(e => !filtro || e.p === filtro); }
 $$('#filtroPrograma .chip').forEach(b => b.onclick = () => {
   $$('#filtroPrograma .chip').forEach(x => x.classList.toggle('on', x === b));
-  filtro = b.dataset.p; pintarEpisodios();
+  filtro = b.dataset.p; pintarInicio();
 });
-$('#fecha').onchange = () => { store.set('ultimaFecha', $('#fecha').value); pintarEpisodios(); };
-function moverFecha(dir){
-  const f = $('#fecha').value;
-  const fs = [...new Set(epsFiltrados().map(e => e.f))].sort();
-  let n = dir > 0 ? fs.find(x => x > f) : [...fs].reverse().find(x => x < f);
-  if (n) { $('#fecha').value = n; store.set('ultimaFecha', n); pintarEpisodios(); }
+// Estado de repaso de cada día con datos: 'pend' | 'parc' | 'hecho'
+function estadoDias(){
+  const h = hechos(), dias = {};
+  epsFiltrados().forEach(e => e.c.forEach(([n]) => {
+    const d = dias[e.f] || (dias[e.f] = {t: 0, h: 0});
+    d.t++; if (h[e.k+'|'+n]) d.h++;
+  }));
+  const out = {};
+  for (const [f, d] of Object.entries(dias)) out[f] = d.h === 0 ? 'pend' : d.h === d.t ? 'hecho' : 'parc';
+  return out;
 }
-$('#bAnt').onclick = () => moverFecha(-1);
-$('#bSig').onclick = () => moverFecha(1);
+function pintarInicio(){ pintarCalendario(); pintarEpisodios(); }
+function pintarCalendario(){
+  const est = estadoDias();
+  // selector de meses: solo los que tienen programas (con resumen de repasados)
+  const porMes = {};
+  for (const [f, s] of Object.entries(est)) {
+    const m = f.slice(0, 7), x = porMes[m] || (porMes[m] = {t: 0, h: 0});
+    x.t++; if (s === 'hecho') x.h++;
+  }
+  const meses = Object.keys(porMes).sort().reverse();
+  if (meses.length && !porMes[mesVista]) mesVista = meses.find(m => m <= mesVista) || meses[meses.length-1];
+  $('#mes').innerHTML = meses.map(m => {
+    const [a, mm] = m.split('-'), x = porMes[m];
+    const marca = x.h === x.t ? ' ✓' : x.h ? ` (${x.h}/${x.t})` : '';
+    return `<option value="${m}" ${m === mesVista ? 'selected' : ''}>${MESES[+mm-1]} ${a}${marca}</option>`;
+  }).join('');
+  $('#bAnt').disabled = !meses.some(m => m < mesVista);
+  $('#bSig').disabled = !meses.some(m => m > mesVista);
+  const [a, m] = mesVista.split('-').map(Number);
+  const primero = (new Date(a, m-1, 1).getDay() + 6) % 7;   // lunes = 0
+  const nDias = new Date(a, m, 0).getDate();
+  let html = ['L','M','X','J','V','S','D'].map(d => `<div class="dow">${d}</div>`).join('');
+  html += '<div></div>'.repeat(primero);
+  for (let d = 1; d <= nDias; d++) {
+    const f = `${mesVista}-${String(d).padStart(2, '0')}`, s = est[f];
+    const cls = s ? `hay ${s === 'pend' ? '' : s}` : '';
+    const tit = s ? {pend: 'por repasar', parc: 'repasado a medias', hecho: 'todo repasado'}[s] : 'sin programa';
+    html += `<button class="${cls} ${f === fechaSel ? 'sel' : ''}" data-f="${f}" ${s ? '' : 'disabled'} aria-label="${d} de ${MESES[m-1]}: ${tit}">${d}</button>`;
+  }
+  $('#cal').innerHTML = html;
+  $$('#cal button.hay').forEach(b => b.onclick = () => {
+    fechaSel = b.dataset.f; store.set('ultimaFecha', fechaSel); pintarInicio();
+  });
+}
+$('#mes').onchange = () => { mesVista = $('#mes').value; pintarCalendario(); };
+function moverMes(dir){
+  const meses = [...$('#mes').options].map(o => o.value).sort();
+  const n = dir > 0 ? meses.find(x => x > mesVista) : [...meses].reverse().find(x => x < mesVista);
+  if (n) { mesVista = n; pintarCalendario(); }
+}
+$('#bAnt').onclick = () => moverMes(-1);
+$('#bSig').onclick = () => moverMes(1);
 
 function hechos(){ return store.get('hechos', {}); }
 function fechaLarga(f){
@@ -278,21 +350,23 @@ function fechaLarga(f){
   return new Date(a, m-1, d).toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
 }
 function pintarEpisodios(){
-  const f = $('#fecha').value;
+  const f = fechaSel;
   const eps = epsFiltrados().filter(e => e.f === f);
   const cont = $('#episodios');
   if (!eps.length) {
-    cont.innerHTML = '<p class="muted">No hay ningún programa con rosco, AlaZ o rueda en esa fecha. Usa ‹ › para ir a la fecha anterior o siguiente con datos.</p>';
+    cont.innerHTML = '<p class="muted">Elige en el calendario un día con programa.</p>';
     return;
   }
   const h = hechos();
   cont.innerHTML = eps.map(e => {
-    const juego = e.c[0][1];
-    return `<div class="ep"><b>${NOMBRE_PROG[e.p]} · programa ${e.n}</b>
+    const todo = e.c.every(([n]) => h[e.k+'|'+n]);
+    return `<div class="ep ${todo ? 'hecho' : ''}"><b>${NOMBRE_PROG[e.p]} · programa ${e.n}</b>
       <div class="muted" style="margin:-4px 0 8px">${esc(fechaLarga(e.f))}</div>
       <div class="chips">${e.c.map(([n, j]) => {
         const r = h[e.k+'|'+n];
-        return `<button class="chip" data-k="${esc(e.k)}" data-c="${esc(n)}">Empezar ${NOMBRE_JUEGO[j]} de ${esc(n)}${r ? ` · ${r}` : ''}</button>`;
+        return r
+          ? `<button class="chip hecho" data-k="${esc(e.k)}" data-c="${esc(n)}" title="Ya repasado: pulsa para repetir">✓ ${NOMBRE_JUEGO[j]} de ${esc(n)} · ${r}</button>`
+          : `<button class="chip" data-k="${esc(e.k)}" data-c="${esc(n)}">Empezar ${NOMBRE_JUEGO[j]} de ${esc(n)}</button>`;
       }).join('')}</div></div>`;
   }).join('');
   $$('#episodios .chip').forEach(b => b.onclick = () => empezar(b.dataset.k, b.dataset.c));
@@ -303,7 +377,7 @@ $('#bAzar').onclick = () => {
   epsFiltrados().forEach(e => e.c.forEach(([n]) => { if (!h[e.k+'|'+n]) opciones.push([e, n]); }));
   if (!opciones.length) { alert('Ya los has repasado todos.'); return; }
   const [e, n] = opciones[Math.floor(Math.random()*opciones.length)];
-  $('#fecha').value = e.f; pintarEpisodios();
+  fechaSel = e.f; mesVista = e.f.slice(0, 7); store.set('ultimaFecha', fechaSel); pintarInicio();
   empezar(e.k, n);
 };
 
@@ -395,7 +469,7 @@ function terminar(){
 }
 $('#selFallos').onclick = () => { partida.items.forEach((it, i) => it.sel = partida.mis[i] !== 'acertada'); pintarItems($('#listaPalabras'), partida.items, 'res'); };
 $('#selNada').onclick = () => { partida.items.forEach(it => it.sel = false); pintarItems($('#listaPalabras'), partida.items, 'res'); };
-$('#bOtro').onclick = () => { pintarEpisodios(); ver('vInicio'); };
+$('#bOtro').onclick = () => { pintarInicio(); ver('vInicio'); };
 
 function opcionesMazo(actual){
   if (mazos.length && !mazos.includes(actual)) actual = cfg.mazo;
