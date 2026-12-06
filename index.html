@@ -250,7 +250,8 @@ a{color:var(--accent)}
     <h2>Anillo o mando</h2>
     <div class="muted">Con la definición: <b>Play/Pause</b> = ver respuesta · <b>Previous</b> = repetir la definición.<br>
       Con la respuesta: <b>Next</b> = acerté · <b>Previous</b> = fallé · <b>Play/Pause</b> = pasé.<br>
-      Si el anillo no responde, pulsa «Asignar» y luego el botón del anillo que quieras usar.</div>
+      Si el anillo no responde, pulsa «Asignar» y luego el botón del anillo que quieras usar.
+      Las teclas multimedia necesitan que la página «reproduzca» un audio en silencio, y Android muestra entonces una notificación de reproducción. Si asignas los tres botones a algo que no sea multimedia (por ejemplo «mando, botón N»), la página no reproduce nada y no sale la notificación.</div>
     <div id="listaMando"></div>
     <div class="gap"></div>
     <button class="btn sec" id="bMandoDef">Volver a las teclas multimedia por defecto</button>
@@ -293,7 +294,7 @@ function ver(v, titulo){
   const antes = vistaActual;
   vistaActual = v;
   if (v === 'vJuego') iniciarMando();
-  else if (v === 'vAjustes') iniciarMando();   // para poder asignar los botones del anillo
+  else if (v === 'vAjustes') { if (antes === 'vJuego') pararMando(); iniciarMando(); }   // para poder asignar los botones del anillo
   else if (antes === 'vJuego' || antes === 'vAjustes') { pararMando(); if (v !== 'vResultados') callar(); }
   if (v === 'vInicio' && indice.length) pintarInicio();
   $('#titulo').textContent = titulo || 'Repaso de roscos';
@@ -573,23 +574,41 @@ function wavSilencio(seg){
   return URL.createObjectURL(new Blob([b], {type: 'audio/wav'}));
 }
 function iniciarMando(){
-  if (!silencio) { silencio = new Audio(wavSilencio(10)); silencio.loop = true; }  // ≥5 s: si no, Android no le da controles
-  silencio.play().catch(() => {});
-  if ('mediaSession' in navigator) {
-    for (const [ev, a] of [['play','pp'], ['pause','pp'], ['nexttrack','next'], ['previoustrack','prev']])
-      try { navigator.mediaSession.setActionHandler(ev, () => entrada('m:' + a)); } catch(e) {}
-    navigator.mediaSession.playbackState = 'playing';
-  }
-  pedirPantalla();
+  if (vistaActual === 'vJuego') pedirPantalla();
   sondearMandos();
+  actualizarSesion();
+}
+// La sesión multimedia (audio silencioso en bucle) solo hace falta para las teclas
+// multimedia y hace que Android muestre una notificación de reproducción: se usa solo
+// si algún botón depende de ellas, o en Ajustes mientras se asigna un botón.
+let sesionActiva = false;
+function necesitaSesion(){ return !Object.keys(ACCIONES).every(a => asignados[a] && !asignados[a].startsWith('m:')); }
+function actualizarSesion(){
+  const quiere = (vistaActual === 'vJuego' && necesitaSesion()) || (vistaActual === 'vAjustes' && !!aprendiendo);
+  if (quiere === sesionActiva) return;
+  sesionActiva = quiere;
+  const ms = 'mediaSession' in navigator ? navigator.mediaSession : null;
+  if (quiere) {
+    if (!silencio) { silencio = new Audio(wavSilencio(10)); silencio.loop = true; }  // ≥5 s: si no, Android no le da controles
+    silencio.play().catch(() => {});
+    if (ms) {
+      for (const [ev, a] of [['play','pp'], ['pause','pp'], ['nexttrack','next'], ['previoustrack','prev']])
+        try { ms.setActionHandler(ev, () => entrada('m:' + a)); } catch(e) {}
+      ms.playbackState = 'playing';
+    }
+  } else {
+    if (silencio) silencio.pause();
+    if (ms) {
+      for (const ev of ['play', 'pause', 'nexttrack', 'previoustrack']) try { ms.setActionHandler(ev, null); } catch(e) {}
+      ms.playbackState = 'none'; ms.metadata = null;
+    }
+  }
 }
 function pararMando(){
-  if (vistaActual === 'vAjustes') return;   // en Ajustes sigue escuchando para asignar botones
-  if (silencio) silencio.pause();
-  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
+  sesionActiva = true; aprendiendo = null; actualizarSesion();   // fuerza el apagado
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
-function mantenerSesion(){ if (vistaActual === 'vJuego' && silencio && silencio.paused) silencio.play().catch(() => {}); }
+function mantenerSesion(){ if (sesionActiva && vistaActual === 'vJuego' && silencio && silencio.paused) silencio.play().catch(() => {}); }
 function pedirPantalla(){   // que no se apague la pantalla durante la partida
   if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(w => {
     wakeLock = w; w.addEventListener('release', () => { if (wakeLock === w) wakeLock = null; });
@@ -597,7 +616,7 @@ function pedirPantalla(){   // que no se apague la pantalla durante la partida
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && vistaActual === 'vJuego') pedirPantalla(); });
 function metadatosMando(titulo){
-  if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
+  if (!sesionActiva || !('mediaSession' in navigator) || !window.MediaMetadata) return;
   try { navigator.mediaSession.metadata = new MediaMetadata({title: titulo, artist: tituloPartida(), album: 'Repaso de roscos'}); } catch(e) {}
 }
 // Cada entrada se identifica con una firma: k:<tecla> (teclado), m:<acción> (sesión
@@ -637,6 +656,7 @@ function pintarMando(){
       <button class="chip ${aprendiendo === a ? 'on' : ''}" data-a="${a}" style="flex:0 0 auto">Asignar</button>
     </div>`).join('');
   $$('#listaMando .chip').forEach(b => b.onclick = () => { aprendiendo = aprendiendo === b.dataset.a ? null : b.dataset.a; pintarMando(); });
+  if (vistaActual === 'vAjustes') actualizarSesion();
 }
 $('#bMandoDef').onclick = () => { asignados = {}; aprendiendo = null; store.set('mando', asignados); pintarMando(); };
 // Gamepad API: Chrome en Android entrega aquí los botones de los mandos tipo «joystick»
