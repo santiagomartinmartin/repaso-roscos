@@ -33,6 +33,10 @@ button.btn.sec{background:var(--none);color:var(--text)}
 button.btn:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;align-items:center}
 .row>*{flex:1}
+.audio-bar{display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px}
+.audio-bar .chip{padding:6px 12px;font-size:14px}
+.check{display:flex;align-items:center;gap:8px;color:var(--text);font-size:15px}
+.check input{width:auto}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}
 .chip.on{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
@@ -139,6 +143,10 @@ a{color:var(--accent)}
 <!-- JUEGO -->
 <section id="vJuego" class="hidden">
   <div class="card">
+    <div class="audio-bar">
+      <button class="chip" id="bAudio" aria-pressed="true">🔊 Voz</button>
+      <button class="chip" id="bRepetir" aria-label="Repetir el audio">↻ Repetir</button>
+    </div>
     <div class="letras" id="ruedaLetras"></div>
     <div class="muted" id="vueltaInfo"></div>
     <div class="pregunta" id="pregunta"></div>
@@ -221,6 +229,25 @@ a{color:var(--accent)}
     <button class="btn sec" id="bProbar">Probar conexión</button>
     <div id="cfgInfo" class="estado"></div>
   </div>
+  <div class="card">
+    <h2>Audio y mando</h2>
+    <div class="muted">Las voces son las del motor de voz del teléfono. Por defecto se usan las de tu plantilla de Anki si el navegador las ofrece: definición con <i>es-es-x-eed</i> a 1,3 y respuesta con <i>es-es-x-eeg</i> a 0,9.</div>
+    <label class="check"><input type="checkbox" id="cfgAudio"> Leer en voz alta las definiciones y las respuestas</label>
+    <div class="row">
+      <div style="flex:3"><label for="cfgVozDef">Voz de la definición</label><select id="cfgVozDef"></select></div>
+      <div><label for="cfgVelDef">Velocidad</label><input id="cfgVelDef" type="number" step="0.1" min="0.5" max="3" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div style="flex:3"><label for="cfgVozResp">Voz de la respuesta</label><select id="cfgVozResp"></select></div>
+      <div><label for="cfgVelResp">Velocidad</label><input id="cfgVelResp" type="number" step="0.1" min="0.5" max="3" inputmode="decimal"></div>
+    </div>
+    <div class="gap"></div>
+    <button class="btn sec" id="bProbarVoz">Probar las voces</button>
+    <div class="gap"></div>
+    <div class="muted"><b>Anillo o mando</b> (teclas Play/Pause, Next y Previous):<br>
+      con la definición: Play/Pause = ver respuesta · Previous = repetir la definición<br>
+      con la respuesta: Next = acerté · Previous = fallé · Play/Pause = pasé</div>
+  </div>
 </section>
 
 </main>
@@ -255,7 +282,10 @@ let vistaActual = 'vInicio', vistaPrevia = 'vInicio';
 function ver(v, titulo){
   if (v !== vistaActual && (v === 'vPendientes' || v === 'vAjustes') && vistaActual !== 'vPendientes' && vistaActual !== 'vAjustes') vistaPrevia = vistaActual;
   vistas.forEach(x => $('#'+x).classList.toggle('hidden', x !== v));
+  const antes = vistaActual;
   vistaActual = v;
+  if (v === 'vJuego') iniciarMando();
+  else if (antes === 'vJuego') { pararMando(); if (v !== 'vResultados') callar(); }
   if (v === 'vInicio' && indice.length) pintarInicio();
   $('#titulo').textContent = titulo || 'Repaso de roscos';
   $('#bVolver').classList.toggle('hidden', v === 'vInicio');
@@ -443,7 +473,7 @@ function siguiente(){
   }
   partida.idx = partida.cola.shift();
   const r = partida.filas[partida.idx];
-  const con = empiezaPor(r.r, r.l) ? `Con la ${r.l}:` : `Contiene la ${r.l}:`;
+  const con = `${prefijo(r)} la ${r.l}:`;
   $('#pregunta').innerHTML = `<span class="con">${esc(con)}</span>${esc(limpiarDef(r.d))}`;
   $('#respuesta').textContent = r.r || '(sin respuesta en los datos)';
   const quedan = partida.filas.length - Object.values(partida.mis).filter(v => v === 'acertada' || v === 'fallada').length;
@@ -453,11 +483,129 @@ function siguiente(){
   $('#zonaVer').classList.remove('hidden');
   $('#zonaResp').classList.add('hidden');
   pintarRueda();
+  metadatosMando(con);
+  leerPregunta();
 }
-$('#bVer').onclick = () => { $('#zonaVer').classList.add('hidden'); $('#zonaResp').classList.remove('hidden'); };
-$$('#zonaResp .tres button').forEach(b => b.onclick = () => {
-  partida.mis[partida.idx] = b.dataset.r;
-  siguiente();
+function prefijo(r){ return empiezaPor(r.r, r.l) ? 'Con' : 'Contiene'; }
+function enRespuesta(){ return !$('#zonaResp').classList.contains('hidden'); }
+function mostrarRespuesta(){
+  $('#zonaVer').classList.add('hidden'); $('#zonaResp').classList.remove('hidden');
+  leerRespuesta();
+}
+function responder(v){ partida.mis[partida.idx] = v; siguiente(); }
+$('#bVer').onclick = mostrarRespuesta;
+$$('#zonaResp .tres button').forEach(b => b.onclick = () => responder(b.dataset.r));
+
+// ---------- audio: lectura en voz alta ----------
+const VOZ_DEF = {on: true, vDef: '', rDef: 1.3, vResp: '', rResp: 0.9};
+let voz = Object.assign({}, VOZ_DEF, store.get('voz', {}));
+const tts = window.speechSynthesis || null;
+let voces = [], locucion = null;   // referencia viva: si no, Chrome pierde el onend
+function cargarVoces(){
+  if (!tts) return;
+  voces = tts.getVoices().filter(v => /^es/i.test(v.lang));
+  if (vistaActual === 'vAjustes') pintarVoces();
+}
+if (tts) { cargarVoces(); tts.addEventListener?.('voiceschanged', cargarVoces); }
+// Voz guardada; si no, la de la plantilla de Anki (eed / eeg); si no, español de España
+function elegirVoz(guardada, pista){
+  return voces.find(v => v.voiceURI === guardada) ||
+         voces.find(v => (v.voiceURI + ' ' + v.name).toLowerCase().includes('es-x-' + pista)) ||
+         voces.find(v => /^es[-_]ES/i.test(v.lang)) || voces[0] || null;
+}
+const NOMBRE_LETRA = {A:'a', B:'be', C:'ce', D:'de', E:'e', F:'efe', G:'ge', H:'hache', I:'i', J:'jota', K:'ka',
+  L:'ele', M:'eme', N:'ene', Ñ:'eñe', O:'o', P:'pe', Q:'cu', R:'erre', S:'ese', T:'te', U:'u', V:'uve',
+  W:'uve doble', X:'equis', Y:'i griega', Z:'zeta'};
+function decir(texto, cual){
+  if (!tts || !voz.on || !texto) return;
+  tts.cancel();
+  const u = new SpeechSynthesisUtterance(texto);
+  const v = cual === 'resp' ? elegirVoz(voz.vResp, 'eeg') : elegirVoz(voz.vDef, 'eed');
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es-ES';
+  u.rate = Number(cual === 'resp' ? voz.rResp : voz.rDef) || 1;
+  u.onend = u.onerror = () => { if (locucion === u) locucion = null; mantenerSesion(); };
+  locucion = u;
+  tts.speak(u);
+}
+function callar(){ if (tts) tts.cancel(); locucion = null; }
+function leerPregunta(){
+  const r = partida.filas[partida.idx];
+  decir(`${prefijo(r)} la ${NOMBRE_LETRA[r.l] || r.l}. ${limpiarDef(r.d)}`, 'def');
+}
+function leerRespuesta(){
+  const r = partida.filas[partida.idx];
+  decir(r.r ? r.r.split('/').map(s => s.trim()).join(', o ') : 'Sin respuesta en los datos', 'resp');
+}
+function repetir(){ if (partida && vistaActual === 'vJuego') (enRespuesta() ? leerRespuesta : leerPregunta)(); }
+function pintarBotonAudio(){
+  $('#bAudio').textContent = voz.on ? '🔊 Voz' : '🔇 Voz';
+  $('#bAudio').classList.toggle('on', voz.on);
+  $('#bAudio').setAttribute('aria-pressed', voz.on);
+  $('#bRepetir').disabled = !voz.on;
+}
+$('#bAudio').onclick = () => {
+  voz.on = !voz.on; store.set('voz', voz); pintarBotonAudio();
+  if (voz.on) repetir(); else callar();
+};
+$('#bRepetir').onclick = repetir;
+pintarBotonAudio();
+
+// ---------- mando (anillo bluetooth): teclas multimedia ----------
+// Android manda Play/Pause, Next y Previous a la sesión multimedia activa, así que
+// durante la partida suena un audio silencioso en bucle para que la página la tenga.
+let silencio = null, wakeLock = null, ultimaTecla = 0;
+function wavSilencio(seg){
+  const sr = 8000, n = sr * seg, b = new ArrayBuffer(44 + n), d = new DataView(b);
+  const s = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); d.setUint32(4, 36 + n, true); s(8, 'WAVE'); s(12, 'fmt ');
+  d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, sr, true); d.setUint32(28, sr, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true);
+  s(36, 'data'); d.setUint32(40, n, true); new Uint8Array(b, 44).fill(128);
+  return URL.createObjectURL(new Blob([b], {type: 'audio/wav'}));
+}
+function iniciarMando(){
+  if (!silencio) { silencio = new Audio(wavSilencio(10)); silencio.loop = true; }  // ≥5 s: si no, Android no le da controles
+  silencio.play().catch(() => {});
+  if ('mediaSession' in navigator) {
+    for (const [ev, a] of [['play','pp'], ['pause','pp'], ['nexttrack','next'], ['previoustrack','prev']])
+      try { navigator.mediaSession.setActionHandler(ev, () => accionMando(a)); } catch(e) {}
+    navigator.mediaSession.playbackState = 'playing';
+  }
+  pedirPantalla();
+}
+function pararMando(){
+  if (silencio) silencio.pause();
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+function mantenerSesion(){ if (vistaActual === 'vJuego' && silencio && silencio.paused) silencio.play().catch(() => {}); }
+function pedirPantalla(){   // que no se apague la pantalla durante la partida
+  if (navigator.wakeLock && !wakeLock) navigator.wakeLock.request('screen').then(w => {
+    wakeLock = w; w.addEventListener('release', () => { if (wakeLock === w) wakeLock = null; });
+  }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && vistaActual === 'vJuego') pedirPantalla(); });
+function metadatosMando(titulo){
+  if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
+  try { navigator.mediaSession.metadata = new MediaMetadata({title: titulo, artist: tituloPartida(), album: 'Repaso de roscos'}); } catch(e) {}
+}
+function accionMando(a){
+  const t = Date.now();
+  if (t - ultimaTecla < 300) return;   // por si llega a la vez como tecla y como acción multimedia
+  ultimaTecla = t;
+  if (vistaActual !== 'vJuego' || !partida) return;
+  mantenerSesion();
+  if (!enRespuesta()) {
+    if (a === 'pp') mostrarRespuesta();
+    else if (a === 'prev') leerPregunta();
+  } else {
+    responder({next: 'acertada', prev: 'fallada', pp: 'pasada'}[a]);
+  }
+}
+document.addEventListener('keydown', e => {
+  const a = {MediaPlayPause: 'pp', MediaTrackNext: 'next', MediaTrackPrevious: 'prev'}[e.key] ||
+            {179: 'pp', 176: 'next', 177: 'prev'}[e.keyCode];
+  if (a && vistaActual === 'vJuego') { e.preventDefault(); accionMando(a); }
 });
 $('#bTerminar').onclick = () => { if (confirm('¿Terminar? Las letras que queden se contarán como pasadas.')) terminar(); };
 
@@ -475,6 +623,8 @@ function terminar(){
   const el = cuenta(p.filas.map(r => r.x));
   const total = p.filas.length;
   const h = hechos(); h[p.clave] = `${yo.a}/${total}`; store.set('hechos', h);
+  decir(`Fin. ${yo.a} ${yo.a === 1 ? 'acierto' : 'aciertos'} de ${total}.` +
+        (hayDatos ? ` ${p.conjunto ? 'En antena' : p.concursante}: ${el.a}.` : ''), 'def');
   $('#resTitulo').textContent = `${tituloPartida()} · ${NOMBRE_PROG[p.ep.programa]} ${p.ep.num}`;
   const rival = p.conjunto ? 'En antena' : p.concursante;
   let detalle = '';
@@ -703,7 +853,35 @@ function cargarCfg(){
   $('#cfgUrl').value = cfg.url; $('#cfgModelo').value = cfg.modelo;
   $('#cfgFPal').value = cfg.fPal; $('#cfgFIni').value = cfg.fIni; $('#cfgFDef').value = cfg.fDef;
   $('#cfgMazo').value = cfg.mazo; $('#cfgInfo').textContent = '';
+  $('#cfgAudio').checked = voz.on;
+  $('#cfgVelDef').value = voz.rDef; $('#cfgVelResp').value = voz.rResp;
+  pintarVoces();
 }
+function pintarVoces(){
+  const opts = (sel, pista) => {
+    const elegida = elegirVoz(sel, pista);
+    return voces.length
+      ? voces.map(v => `<option value="${esc(v.voiceURI)}" ${v === elegida ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')
+      : '<option value="">Voz española por defecto del sistema</option>';
+  };
+  $('#cfgVozDef').innerHTML = opts(voz.vDef, 'eed');
+  $('#cfgVozResp').innerHTML = opts(voz.vResp, 'eeg');
+}
+function guardarVoz(){
+  const vel = (x, d) => { const n = parseFloat(String(x).replace(',', '.')); return n >= 0.5 && n <= 3 ? n : d; };
+  voz = {on: $('#cfgAudio').checked, vDef: $('#cfgVozDef').value, rDef: vel($('#cfgVelDef').value, VOZ_DEF.rDef),
+         vResp: $('#cfgVozResp').value, rResp: vel($('#cfgVelResp').value, VOZ_DEF.rResp)};
+  store.set('voz', voz); pintarBotonAudio();
+}
+['#cfgAudio', '#cfgVozDef', '#cfgVelDef', '#cfgVozResp', '#cfgVelResp'].forEach(s => $(s).addEventListener('change', guardarVoz));
+$('#bProbarVoz').onclick = () => {
+  guardarVoz();
+  if (!tts) { alert('Este navegador no puede leer en voz alta.'); return; }
+  const on = voz.on; voz.on = true;
+  decir('Con la a. Instrumento para hacer cálculos.', 'def');
+  const u = locucion; voz.on = on;
+  if (u) u.onend = () => { locucion = null; voz.on = true; decir('ábaco', 'resp'); voz.on = on; };
+};
 $('#bGuardarCfg').onclick = () => {
   cfg = {url: $('#cfgUrl').value.trim() || CFG_DEF.url, modelo: $('#cfgModelo').value.trim() || CFG_DEF.modelo,
          fPal: $('#cfgFPal').value.trim() || CFG_DEF.fPal, fIni: $('#cfgFIni').value.trim() || CFG_DEF.fIni,
