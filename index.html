@@ -230,7 +230,9 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const ORDEN = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ';
 const NOMBRE_PROG = {pasapalabra:'Pasapalabra', ruedalaletra:'Rueda la Letra'};
-const NOMBRE_JUEGO = {rosco:'rosco', alaz:'AlaZ', rueda:'rueda'};
+const NOMBRE_JUEGO = {rosco:'rosco', alaz:'AlaZ', rueda:'rueda', sillaazul:'silla azul', oportunidad:'La Oportunidad'};
+const CONJUNTOS = ['sillaazul', 'oportunidad'];   // sin elegir concursante
+function nombreTarea(j, c){ return c ? `${NOMBRE_JUEGO[j]} de ${c}` : NOMBRE_JUEGO[j]; }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------- almacenamiento local (con try/catch) ----------
@@ -291,11 +293,16 @@ $$('#filtroPrograma .chip').forEach(b => b.onclick = () => {
   filtro = b.dataset.p; pintarInicio();
 });
 // Estado de repaso de cada día con datos: 'pend' | 'parc' | 'hecho'
+// Pruebas de un episodio: las conjuntas (silla azul, La Oportunidad) y una por concursante
+function tareas(e){
+  return [...(e.g || []).map(j => ({key: e.k+'|#'+j, j, c: null})),
+          ...e.c.map(([n, j]) => ({key: e.k+'|'+n, j, c: n}))];
+}
 function estadoDias(){
   const h = hechos(), dias = {};
-  epsFiltrados().forEach(e => e.c.forEach(([n]) => {
+  epsFiltrados().forEach(e => tareas(e).forEach(t => {
     const d = dias[e.f] || (dias[e.f] = {t: 0, h: 0});
-    d.t++; if (h[e.k+'|'+n]) d.h++;
+    d.t++; if (h[t.key]) d.h++;
   }));
   const out = {};
   for (const [f, d] of Object.entries(dias)) out[f] = d.h === 0 ? 'pend' : d.h === d.t ? 'hecho' : 'parc';
@@ -359,45 +366,63 @@ function pintarEpisodios(){
   }
   const h = hechos();
   cont.innerHTML = eps.map(e => {
-    const todo = e.c.every(([n]) => h[e.k+'|'+n]);
+    const ts = tareas(e);
+    const todo = ts.every(t => h[t.key]);
     return `<div class="ep ${todo ? 'hecho' : ''}"><b>${NOMBRE_PROG[e.p]} · programa ${e.n}</b>
       <div class="muted" style="margin:-4px 0 8px">${esc(fechaLarga(e.f))}</div>
-      <div class="chips">${e.c.map(([n, j]) => {
-        const r = h[e.k+'|'+n];
+      <div class="chips">${ts.map(t => {
+        const r = h[t.key], nombre = nombreTarea(t.j, t.c);
+        const data = `data-k="${esc(e.k)}" data-j="${esc(t.j)}" data-c="${esc(t.c ?? '')}"`;
         return r
-          ? `<button class="chip hecho" data-k="${esc(e.k)}" data-c="${esc(n)}" title="Ya repasado: pulsa para repetir">✓ ${NOMBRE_JUEGO[j]} de ${esc(n)} · ${r}</button>`
-          : `<button class="chip" data-k="${esc(e.k)}" data-c="${esc(n)}">Empezar ${NOMBRE_JUEGO[j]} de ${esc(n)}</button>`;
+          ? `<button class="chip hecho" ${data} title="Ya repasado: pulsa para repetir">✓ ${esc(nombre)} · ${r}</button>`
+          : `<button class="chip" ${data}>Empezar ${esc(nombre)}</button>`;
       }).join('')}</div></div>`;
   }).join('');
-  $$('#episodios .chip').forEach(b => b.onclick = () => empezar(b.dataset.k, b.dataset.c));
+  $$('#episodios .chip').forEach(b => b.onclick = () => empezar(b.dataset.k, b.dataset.j, b.dataset.c || null));
 }
 $('#bAzar').onclick = () => {
   const h = hechos();
   const opciones = [];
-  epsFiltrados().forEach(e => e.c.forEach(([n]) => { if (!h[e.k+'|'+n]) opciones.push([e, n]); }));
+  epsFiltrados().forEach(e => tareas(e).forEach(t => { if (!h[t.key]) opciones.push([e, t]); }));
   if (!opciones.length) { alert('Ya los has repasado todos.'); return; }
-  const [e, n] = opciones[Math.floor(Math.random()*opciones.length)];
+  const [e, t] = opciones[Math.floor(Math.random()*opciones.length)];
   fechaSel = e.f; mesVista = e.f.slice(0, 7); store.set('ultimaFecha', fechaSel); pintarInicio();
-  empezar(e.k, n);
+  empezar(e.k, t.j, t.c);
 };
 
 // ---------- juego ----------
 function sinTildes(s){ return s.toLowerCase().replace(/ñ/g,'\u0001').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u0001/g,'ñ'); }
 function empiezaPor(resp, letra){
   const l = sinTildes(letra);
+  if (!resp.trim()) return true;   // sin respuesta en los datos: no se sabe, "Con la"
   return resp.split('/').some(r => sinTildes(r.trim()).startsWith(l));
 }
+// Quita un "Con la X:" / "Contiene la X:" que a veces viene ya dentro de la definición
+function limpiarDef(d){ return d.replace(/^\s*(con|contienen?|empieza por)\s+la\s+\S{1,2}\s*[:.,]\s*/i, '').replace(/^./, c => c.toUpperCase()); }
 function tituloPartida(){
-  return `${NOMBRE_JUEGO[partida.juego][0].toUpperCase()+NOMBRE_JUEGO[partida.juego].slice(1)} de ${partida.concursante}`;
+  const n = nombreTarea(partida.juego, partida.concursante);
+  return n[0].toUpperCase() + n.slice(1);
 }
-async function empezar(k, concursante){
+async function empezar(k, juego, concursante){
   let ep;
   try { ep = await (await fetch('datos/'+encodeURIComponent(k)+'.json')).json(); }
   catch(e){ alert('No se pudo cargar el programa.'); return; }
-  const filas = ep.filas.filter(r => r.c === concursante)
-    .sort((a,b) => ORDEN.indexOf(a.l) - ORDEN.indexOf(b.l));
-  // si hay más de una fila por letra, se quedan todas, en orden
-  partida = {k, ep, concursante, juego: (indice.find(e => e.k === k).c.find(c => c[0] === concursante) || [,'rosco'])[1],
+  let filas;
+  if (CONJUNTOS.includes(juego)) {
+    filas = ep.filas.filter(r => r.j === juego);
+    if (juego === 'sillaazul') {
+      // alternar las definiciones de los dos concursantes
+      const grupos = [];
+      filas.forEach(r => { let g = grupos.find(x => x.c === r.c); if (!g) grupos.push(g = {c: r.c, f: []}); g.f.push(r); });
+      filas = [];
+      for (let i = 0; grupos.some(g => g.f[i]); i++) grupos.forEach(g => { if (g.f[i]) filas.push(g.f[i]); });
+    }
+  } else {
+    filas = ep.filas.filter(r => r.c === concursante && (!r.j || r.j === juego))
+      .sort((a,b) => ORDEN.indexOf(a.l) - ORDEN.indexOf(b.l));
+  }
+  partida = {k, ep, concursante, juego, conjunto: CONJUNTOS.includes(juego),
+             clave: concursante ? `${k}|${concursante}` : `${k}|#${juego}`,
              filas, cola: filas.map((_, i) => i), vuelta: 1, idx: null, mis: {}};
   ver('vJuego', tituloPartida());
   siguiente();
@@ -419,10 +444,12 @@ function siguiente(){
   partida.idx = partida.cola.shift();
   const r = partida.filas[partida.idx];
   const con = empiezaPor(r.r, r.l) ? `Con la ${r.l}:` : `Contiene la ${r.l}:`;
-  $('#pregunta').innerHTML = `<span class="con">${esc(con)}</span>${esc(r.d)}`;
+  $('#pregunta').innerHTML = `<span class="con">${esc(con)}</span>${esc(limpiarDef(r.d))}`;
   $('#respuesta').textContent = r.r || '(sin respuesta en los datos)';
   const quedan = partida.filas.length - Object.values(partida.mis).filter(v => v === 'acertada' || v === 'fallada').length;
-  $('#vueltaInfo').textContent = `Vuelta ${partida.vuelta} · ${quedan === 1 ? 'queda 1 letra' : `quedan ${quedan} letras`}`;
+  const unidad = partida.conjunto ? ['definición', 'definiciones'] : ['letra', 'letras'];
+  $('#vueltaInfo').textContent = (partida.juego === 'sillaazul' && r.c ? `${r.c} · ` : '') +
+    `Vuelta ${partida.vuelta} · ${quedan === 1 ? `queda 1 ${unidad[0]}` : `quedan ${quedan} ${unidad[1]}`}`;
   $('#zonaVer').classList.remove('hidden');
   $('#zonaResp').classList.add('hidden');
   pintarRueda();
@@ -447,19 +474,28 @@ function terminar(){
   const hayDatos = p.filas.some(r => r.x);
   const el = cuenta(p.filas.map(r => r.x));
   const total = p.filas.length;
-  const h = hechos(); h[p.k+'|'+p.concursante] = `${yo.a}/${total}`; store.set('hechos', h);
+  const h = hechos(); h[p.clave] = `${yo.a}/${total}`; store.set('hechos', h);
   $('#resTitulo').textContent = `${tituloPartida()} · ${NOMBRE_PROG[p.ep.programa]} ${p.ep.num}`;
+  const rival = p.conjunto ? 'En antena' : p.concursante;
+  let detalle = '';
+  if (p.conjunto && hayDatos) {
+    // aciertos por concursante (en La Oportunidad, el que contestó)
+    const por = {};
+    p.filas.forEach(r => { if (r.c && r.x === 'acertada') por[r.c] = (por[r.c] || 0) + 1; });
+    detalle = Object.entries(por).map(([n, a]) => `${esc(n)}: ${a}`).join(' · ');
+  }
   $('#marcador').innerHTML = `
     <div><div class="muted">Tú</div><div class="n">${yo.a}</div><div class="muted">acertadas de ${total} · ${yo.f} fallos · ${total-yo.a-yo.f} pasadas</div></div>
-    <div><div class="muted">${esc(p.concursante)}</div>${hayDatos
-      ? `<div class="n">${el.a}</div><div class="muted">acertadas · ${el.f} fallos · ${total-el.a-el.f} sin responder</div>`
-      : `<div class="n">—</div><div class="muted">No hay datos de lo que hizo en antena</div>`}</div>`;
-  $('#tablaRes').innerHTML = `<tr><th></th><th>Respuesta</th><th>Tú</th>${hayDatos ? `<th>${esc(p.concursante)}</th>` : ''}</tr>` +
+    <div><div class="muted">${esc(rival)}</div>${hayDatos
+      ? `<div class="n">${el.a}</div><div class="muted">acertadas · ${el.f} fallos · ${total-el.a-el.f} sin responder</div>${detalle ? `<div class="muted">${detalle}</div>` : ''}`
+      : `<div class="n">—</div><div class="muted">No hay datos de lo que pasó en antena</div>`}</div>`;
+  const conNombre = p.conjunto;
+  $('#tablaRes').innerHTML = `<tr><th></th><th>Respuesta</th><th>Tú</th>${hayDatos ? `<th>${esc(rival)}</th>` : ''}</tr>` +
     p.filas.map((r, i) => `<tr><td><b>${esc(r.l)}</b></td><td>${esc(r.r)}</td>
       <td><span class="tag ${clsTag(p.mis[i])}">${etiqueta(p.mis[i])}</span></td>
-      ${hayDatos ? `<td><span class="tag ${clsTag(r.x)}">${etiqueta(r.x)}</span></td>` : ''}</tr>`).join('');
+      ${hayDatos ? `<td><span class="tag ${clsTag(r.x)}">${etiqueta(r.x)}</span>${conNombre && r.c ? `<div class="muted" style="font-size:12px">${esc(r.c)}</div>` : ''}</td>` : ''}</tr>`).join('');
   p.items = p.filas.map((r, i) => ({
-    sel: p.mis[i] !== 'acertada', palabra: r.r, letra: r.l, def: r.d, mazo: cfg.mazo, tipo: r.t,
+    sel: p.mis[i] !== 'acertada', palabra: r.r, letra: r.l, def: limpiarDef(r.d), mazo: cfg.mazo, tipo: r.t,
     origen: `${NOMBRE_PROG[p.ep.programa]} ${p.ep.num} (${p.ep.fecha})`, estado: '', existentes: null
   }));
   pintarItems($('#listaPalabras'), p.items, 'res');
