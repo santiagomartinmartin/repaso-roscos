@@ -257,6 +257,16 @@ a{color:var(--accent)}
     <button class="btn sec" id="bMandoDef">Volver a las teclas multimedia por defecto</button>
     <div class="estado" id="mandoInfo">Pulsa cualquier botón del anillo para ver qué recibe la página.</div>
   </div>
+  <div class="card">
+    <h2>Copia de seguridad</h2>
+    <div class="muted">Lo repasado, las palabras pendientes y los ajustes se guardan solo en este navegador. Exporta un fichero para guardarlo o para pasarlo a otro dispositivo, e impórtalo allí.</div>
+    <div class="gap"></div>
+    <button class="btn sec" id="bExportar">Exportar datos (.json)</button>
+    <div class="gap"></div>
+    <button class="btn sec" id="bImportar">Importar datos…</button>
+    <input type="file" id="fImportar" accept=".json,application/json" class="hidden">
+    <div class="estado" id="copiaInfo"></div>
+  </div>
 </section>
 
 </main>
@@ -981,6 +991,54 @@ function guardarVoz(){
   store.set('voz', voz); pintarBotonAudio();
 }
 ['#cfgAudio', '#cfgVozDef', '#cfgVelDef', '#cfgVozResp', '#cfgVelResp'].forEach(s => $(s).addEventListener('change', guardarVoz));
+// ---------- copia de seguridad (exportar / importar lo guardado en este navegador) ----------
+const COPIA_DATOS = ['hechos', 'pendientes', 'ultimaFecha'];
+const COPIA_AJUSTES = ['cfg', 'voz', 'mando', 'mazos'];
+$('#bExportar').onclick = () => {
+  const datos = {app: 'repaso-roscos', version: 1, exportado: new Date().toISOString()};
+  [...COPIA_DATOS, ...COPIA_AJUSTES].forEach(k => { const v = store.get(k, null); if (v != null) datos[k] = v; });
+  const url = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 1)], {type: 'application/json'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = `repaso-roscos-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  const n = Object.keys(datos.hechos || {}).length, np = (datos.pendientes || []).length;
+  $('#copiaInfo').className = 'estado ok';
+  $('#copiaInfo').textContent = `✓ Exportado: ${n} ${n === 1 ? 'prueba repasada' : 'pruebas repasadas'} y ${np} ${np === 1 ? 'palabra pendiente' : 'palabras pendientes'}.`;
+};
+$('#bImportar').onclick = () => { $('#fImportar').value = ''; $('#fImportar').click(); };
+$('#fImportar').onchange = async () => {
+  const f = $('#fImportar').files[0];
+  if (!f) return;
+  let d;
+  try { d = JSON.parse(await f.text()); if (d.app !== 'repaso-roscos') throw new Error(); }
+  catch(e) { $('#copiaInfo').className = 'estado ko'; $('#copiaInfo').textContent = 'El fichero no es una copia de esta página.'; return; }
+  // Lo repasado y los pendientes se suman a lo que ya hay; si una prueba está en los dos, gana el fichero
+  const h = Object.assign(hechos(), d.hechos || {});
+  store.set('hechos', h);
+  const pend = store.get('pendientes', []);
+  const clavePend = p => [p.palabra, p.def, p.mazo].join('\u0001');
+  const ya = new Set(pend.map(clavePend));
+  let nuevas = 0;
+  (d.pendientes || []).forEach(p => { if (!ya.has(clavePend(p))) { pend.push(p); ya.add(clavePend(p)); nuevas++; } });
+  store.set('pendientes', pend);
+  if (d.ultimaFecha && !store.get('ultimaFecha', null)) store.set('ultimaFecha', d.ultimaFecha);
+  let ajustes = false;
+  if (COPIA_AJUSTES.some(k => d[k] != null) &&
+      confirm('¿Sustituir también los ajustes (conexión con Anki, mazo, voces y botones del anillo) por los del fichero?')) {
+    COPIA_AJUSTES.forEach(k => { if (d[k] != null) store.set(k, d[k]); });
+    cfg = Object.assign({}, CFG_DEF, store.get('cfg', {}));
+    voz = Object.assign({}, VOZ_DEF, store.get('voz', {}));
+    asignados = store.get('mando', {}); mazos = store.get('mazos', []);
+    cargarCfg(); pintarBotonAudio();
+    ajustes = true;
+  }
+  actualizarNPend();
+  const n = Object.keys(d.hechos || {}).length;
+  $('#copiaInfo').className = 'estado ok';
+  $('#copiaInfo').textContent = `✓ Importado: ${n} ${n === 1 ? 'prueba repasada' : 'pruebas repasadas'}, ` +
+    `${nuevas} ${nuevas === 1 ? 'palabra pendiente nueva' : 'palabras pendientes nuevas'}` + (ajustes ? ' y los ajustes.' : '.');
+};
 $('#bProbarVoz').onclick = () => {
   guardarVoz();
   if (!tts) { alert('Este navegador no puede leer en voz alta.'); return; }
