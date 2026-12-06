@@ -213,7 +213,7 @@ const store = {
   get(k, def){ try{ const v = localStorage.getItem('repaso.'+k); return v == null ? def : JSON.parse(v); }catch(e){ return def; } },
   set(k, v){ try{ localStorage.setItem('repaso.'+k, JSON.stringify(v)); }catch(e){} }
 };
-const CFG_DEF = {url:'http://localhost:8765', modelo:'Definición', fPal:'Palabra', fIni:'Inicial', fDef:'Definicion', mazo:'PasapalabraDefiniciones'};
+const CFG_DEF = {url:'http://localhost:8765', modelo:'Definición', fPal:'Palabra', fIni:'Inicial', fDef:'Definicion', mazo:'Pasapalabra::Definiciones'};
 let cfg = Object.assign({}, CFG_DEF, store.get('cfg', {}));
 
 // ---------- estado ----------
@@ -398,7 +398,8 @@ $('#selNada').onclick = () => { partida.items.forEach(it => it.sel = false); pin
 $('#bOtro').onclick = () => { pintarEpisodios(); ver('vInicio'); };
 
 function opcionesMazo(actual){
-  const lista = [...new Set([actual, cfg.mazo, ...mazos].filter(Boolean))];
+  if (mazos.length && !mazos.includes(actual)) actual = cfg.mazo;
+  const lista = mazos.length ? mazos : [...new Set([actual, cfg.mazo].filter(Boolean))];
   return lista.map(m => `<option ${m === actual ? 'selected' : ''}>${esc(m)}</option>`).join('');
 }
 function pintarItems(cont, items, pref){
@@ -446,9 +447,18 @@ async function cargarMazos(){
     const m = await anki('deckNames');
     mazos = m.filter(x => x !== 'Default' && x !== 'Predeterminado').sort((a,b) => a.localeCompare(b, 'es'));
     store.set('mazos', mazos);
+    // Si el mazo por defecto ya no existe (p. ej. se renombró), buscar el de definiciones
+    if (mazos.length && !mazos.includes(cfg.mazo)) {
+      const viejo = cfg.mazo;
+      cfg.mazo = mazos.find(x => /definiciones$/i.test(x.replace(/^.*::/, ''))) || mazos[0];
+      store.set('cfg', cfg);
+      [...((partida && partida.items) || []), ...pendItems].forEach(it => {
+        if (it.mazo === viejo || !mazos.includes(it.mazo)) it.mazo = cfg.mazo;
+      });
+    }
     $('#dlMazos').innerHTML = mazos.map(x => `<option value="${esc(x)}">`).join('');
     // repintar selects sin perder lo editado
-    $$('select[data-f=mazo]').forEach(s => { const v = s.value; s.innerHTML = opcionesMazo(v); });
+    $$('select[data-f=mazo]').forEach(s => { const v = s.value; s.innerHTML = opcionesMazo(v); s.dispatchEvent(new Event('change')); });
     return true;
   } catch(e) { return false; }
 }
