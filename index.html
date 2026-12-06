@@ -244,9 +244,17 @@ a{color:var(--accent)}
     <div class="gap"></div>
     <button class="btn sec" id="bProbarVoz">Probar las voces</button>
     <div class="gap"></div>
-    <div class="muted"><b>Anillo o mando</b> (teclas Play/Pause, Next y Previous):<br>
-      con la definición: Play/Pause = ver respuesta · Previous = repetir la definición<br>
-      con la respuesta: Next = acerté · Previous = fallé · Play/Pause = pasé</div>
+    <div class="muted" id="infoVoces"></div>
+  </div>
+  <div class="card">
+    <h2>Anillo o mando</h2>
+    <div class="muted">Con la definición: <b>Play/Pause</b> = ver respuesta · <b>Previous</b> = repetir la definición.<br>
+      Con la respuesta: <b>Next</b> = acerté · <b>Previous</b> = fallé · <b>Play/Pause</b> = pasé.<br>
+      Si el anillo no responde, pulsa «Asignar» y luego el botón del anillo que quieras usar.</div>
+    <div id="listaMando"></div>
+    <div class="gap"></div>
+    <button class="btn sec" id="bMandoDef">Volver a las teclas multimedia por defecto</button>
+    <div class="estado" id="mandoInfo">Pulsa cualquier botón del anillo para ver qué recibe la página.</div>
   </div>
 </section>
 
@@ -285,7 +293,8 @@ function ver(v, titulo){
   const antes = vistaActual;
   vistaActual = v;
   if (v === 'vJuego') iniciarMando();
-  else if (antes === 'vJuego') { pararMando(); if (v !== 'vResultados') callar(); }
+  else if (v === 'vAjustes') iniciarMando();   // para poder asignar los botones del anillo
+  else if (antes === 'vJuego' || antes === 'vAjustes') { pararMando(); if (v !== 'vResultados') callar(); }
   if (v === 'vInicio' && indice.length) pintarInicio();
   $('#titulo').textContent = titulo || 'Repaso de roscos';
   $('#bVolver').classList.toggle('hidden', v === 'vInicio');
@@ -568,12 +577,14 @@ function iniciarMando(){
   silencio.play().catch(() => {});
   if ('mediaSession' in navigator) {
     for (const [ev, a] of [['play','pp'], ['pause','pp'], ['nexttrack','next'], ['previoustrack','prev']])
-      try { navigator.mediaSession.setActionHandler(ev, () => accionMando(a)); } catch(e) {}
+      try { navigator.mediaSession.setActionHandler(ev, () => entrada('m:' + a)); } catch(e) {}
     navigator.mediaSession.playbackState = 'playing';
   }
   pedirPantalla();
+  sondearMandos();
 }
 function pararMando(){
+  if (vistaActual === 'vAjustes') return;   // en Ajustes sigue escuchando para asignar botones
   if (silencio) silencio.pause();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none';
   if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -589,6 +600,73 @@ function metadatosMando(titulo){
   if (!('mediaSession' in navigator) || !window.MediaMetadata) return;
   try { navigator.mediaSession.metadata = new MediaMetadata({title: titulo, artist: tituloPartida(), album: 'Repaso de roscos'}); } catch(e) {}
 }
+// Cada entrada se identifica con una firma: k:<tecla> (teclado), m:<acción> (sesión
+// multimedia), g:b<n> / g:a<n>± (botón o eje de un mando, como lo ve la Gamepad API).
+// Las teclas multimedia funcionan siempre; además se pueden asignar otras en Ajustes.
+const ACCIONES = {pp: 'Play/Pause', next: 'Next', prev: 'Previous'};
+const MANDO_DEF = {pp: ['k:MediaPlayPause', 'm:pp'], next: ['k:MediaTrackNext', 'm:next'], prev: ['k:MediaTrackPrevious', 'm:prev']};
+let asignados = store.get('mando', {});   // {pp: firma, next: firma, prev: firma}
+let aprendiendo = null;                   // acción que espera un botón en Ajustes
+function accionDe(sig){
+  for (const a in ACCIONES) if (asignados[a] === sig) return a;
+  for (const a in ACCIONES) if (MANDO_DEF[a].includes(sig)) return a;
+  return null;
+}
+function descFirma(s){
+  if (!s) return '—';
+  const [t, v] = [s.slice(0, 1), s.slice(2)];
+  return t === 'k' ? `tecla ${v}` : t === 'm' ? `multimedia ${ACCIONES[v] || v}`
+       : v[0] === 'b' ? `mando, botón ${v.slice(1)}` : `mando, eje ${v.slice(1, -1)} ${v.slice(-1)}`;
+}
+function entrada(sig){
+  if (vistaActual === 'vAjustes') {
+    if (aprendiendo) { asignados[aprendiendo] = sig; store.set('mando', asignados); aprendiendo = null; pintarMando(); }
+    const a = accionDe(sig);
+    $('#mandoInfo').className = 'estado ' + (a ? 'ok' : '');
+    $('#mandoInfo').textContent = `Recibido: ${descFirma(sig)}` + (a ? ` → ${ACCIONES[a]}` : ' (sin asignar)');
+    return true;
+  }
+  const a = accionDe(sig);
+  if (a) accionMando(a);
+  return !!a;
+}
+function pintarMando(){
+  $('#listaMando').innerHTML = Object.entries(ACCIONES).map(([a, n]) => `
+    <div class="row" style="margin-top:8px">
+      <div><b>${n}</b><div class="muted">${aprendiendo === a ? 'Pulsa el botón del anillo…' : esc(asignados[a] ? descFirma(asignados[a]) : 'tecla multimedia')}</div></div>
+      <button class="chip ${aprendiendo === a ? 'on' : ''}" data-a="${a}" style="flex:0 0 auto">Asignar</button>
+    </div>`).join('');
+  $$('#listaMando .chip').forEach(b => b.onclick = () => { aprendiendo = aprendiendo === b.dataset.a ? null : b.dataset.a; pintarMando(); });
+}
+$('#bMandoDef').onclick = () => { asignados = {}; aprendiendo = null; store.set('mando', asignados); pintarMando(); };
+// Gamepad API: Chrome en Android entrega aquí los botones de los mandos tipo «joystick»
+let sondeando = false; const pulsados = {};
+window.addEventListener('gamepadconnected', e => {
+  if (vistaActual === 'vAjustes') { $('#mandoInfo').className = 'estado'; $('#mandoInfo').textContent = `Mando detectado: ${e.gamepad.id}`; }
+  sondearMandos();
+});
+function sondearMandos(){
+  if (sondeando || !navigator.getGamepads) return;
+  sondeando = true;
+  const paso = () => {
+    if (vistaActual !== 'vJuego' && vistaActual !== 'vAjustes') { sondeando = false; return; }
+    for (const g of navigator.getGamepads()) {
+      if (!g) continue;
+      g.buttons.forEach((b, i) => {
+        const id = `${g.index}b${i}`, on = b.pressed;
+        if (on && !pulsados[id]) entrada('g:b' + i);
+        pulsados[id] = on;
+      });
+      g.axes.forEach((v, i) => {
+        const id = `${g.index}a${i}`, dir = v > 0.6 ? '+' : v < -0.6 ? '-' : '';
+        if (dir && pulsados[id] !== dir) entrada(`g:a${i}${dir}`);
+        pulsados[id] = dir;
+      });
+    }
+    requestAnimationFrame(paso);
+  };
+  requestAnimationFrame(paso);
+}
 function accionMando(a){
   const t = Date.now();
   if (t - ultimaTecla < 300) return;   // por si llega a la vez como tecla y como acción multimedia
@@ -603,9 +681,12 @@ function accionMando(a){
   }
 }
 document.addEventListener('keydown', e => {
-  const a = {MediaPlayPause: 'pp', MediaTrackNext: 'next', MediaTrackPrevious: 'prev'}[e.key] ||
-            {179: 'pp', 176: 'next', 177: 'prev'}[e.keyCode];
-  if (a && vistaActual === 'vJuego') { e.preventDefault(); accionMando(a); }
+  if (vistaActual !== 'vJuego' && vistaActual !== 'vAjustes') return;
+  if (vistaActual === 'vAjustes' && !aprendiendo && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const k = e.key && e.key !== 'Unidentified' ? e.key
+          : ({179: 'MediaPlayPause', 176: 'MediaTrackNext', 177: 'MediaTrackPrevious'}[e.keyCode] || 'código ' + e.keyCode);
+  const capturar = vistaActual === 'vJuego' || aprendiendo;
+  if (entrada('k:' + k) && capturar) e.preventDefault();
 });
 $('#bTerminar').onclick = () => { if (confirm('¿Terminar? Las letras que queden se contarán como pasadas.')) terminar(); };
 
@@ -856,6 +937,7 @@ function cargarCfg(){
   $('#cfgAudio').checked = voz.on;
   $('#cfgVelDef').value = voz.rDef; $('#cfgVelResp').value = voz.rResp;
   pintarVoces();
+  aprendiendo = null; pintarMando();
 }
 function pintarVoces(){
   const opts = (sel, pista) => {
@@ -866,6 +948,11 @@ function pintarVoces(){
   };
   $('#cfgVozDef').innerHTML = opts(voz.vDef, 'eed');
   $('#cfgVozResp').innerHTML = opts(voz.vResp, 'eeg');
+  $('#infoVoces').innerHTML = !tts ? 'Este navegador no puede leer en voz alta.'
+    : `El navegador ofrece ${voces.length} ${voces.length === 1 ? 'voz' : 'voces'} en español` +
+      (voces.length ? `: ${voces.map(v => esc(v.name)).join(' · ')}` : '') + '.' +
+      (voces.some(v => /es-x-ee[dg]/i.test(v.voiceURI + v.name)) ? ''
+        : ' Este navegador no ofrece las voces <i>eed</i> / <i>eeg</i> de Anki: usa la voz que tenga elegida el sistema (Ajustes de Android → Texto a voz).');
 }
 function guardarVoz(){
   const vel = (x, d) => { const n = parseFloat(String(x).replace(',', '.')); return n >= 0.5 && n <= 3 ? n : d; };
