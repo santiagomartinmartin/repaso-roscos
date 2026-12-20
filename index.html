@@ -267,6 +267,13 @@ a{color:var(--accent)}
     <input type="file" id="fImportar" accept=".json,application/json" class="hidden">
     <div class="estado" id="copiaInfo"></div>
   </div>
+  <div class="card">
+    <h2>Versión</h2>
+    <div class="muted" id="versionInfo">Comprobando…</div>
+    <div class="estado" id="versionEstado"></div>
+    <div class="gap"></div>
+    <button class="btn sec hidden" id="bRecargar">Cargar la versión nueva</button>
+  </div>
 </section>
 
 </main>
@@ -319,7 +326,36 @@ $('#bVolver').onclick = () => {
   }
   ver('vInicio');
 };
-$('#bAjustes').onclick = () => { cargarCfg(); ver('vAjustes','Ajustes'); };
+$('#bAjustes').onclick = () => { cargarCfg(); ver('vAjustes','Ajustes'); comprobarVersion(); };
+
+// ---------- versión ----------
+// La versión es la fecha de publicación que da GitHub Pages (cabecera Last-Modified),
+// así cambia sola en cada publicación. Se compara la de la página cargada con la del
+// servidor para saber si Chrome está enseñando una copia antigua.
+const fmtVersion = d => d.toLocaleString('es-ES', {day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'});
+async function comprobarVersion(){
+  const cargada = new Date(document.lastModified);
+  $('#versionInfo').textContent = 'Publicada el ' + fmtVersion(cargada);
+  $('#versionEstado').className = 'estado'; $('#versionEstado').textContent = 'Comprobando si hay una más nueva…';
+  $('#bRecargar').classList.add('hidden');
+  try {
+    const r = await fetch(location.pathname, {method: 'HEAD', cache: 'no-store'});
+    const lm = r.ok && r.headers.get('Last-Modified');
+    if (!lm) throw 0;
+    const servidor = new Date(lm);
+    if (servidor - cargada > 1000) {
+      $('#versionEstado').className = 'estado ko';
+      $('#versionEstado').textContent = 'Hay una versión más nueva, del ' + fmtVersion(servidor) + '.';
+      $('#bRecargar').classList.remove('hidden');
+    } else {
+      $('#versionEstado').className = 'estado ok';
+      $('#versionEstado').textContent = '✓ Es la última versión.';
+    }
+  } catch(e) {
+    $('#versionEstado').textContent = 'No se ha podido comprobar si hay una versión más nueva (¿sin conexión?).';
+  }
+}
+$('#bRecargar').onclick = () => { location.replace(location.pathname + '?v=' + Date.now()); };
 $('#bPend').onclick = () => { pintarPendientes(); ver('vPendientes','Pendientes'); };
 
 // ---------- inicio ----------
