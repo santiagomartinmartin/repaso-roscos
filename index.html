@@ -617,8 +617,9 @@ function avisarVoz(){
     a.onclick = ocultarAvisoVoz;
     document.body.appendChild(a);
   }
-  a.textContent = '🔇 La voz del móvil no responde. Cierra Chrome del todo (o fuerza la detención de ' +
-    '«Servicios de voz de Google» en Ajustes > Aplicaciones) y vuelve a abrir la página. Toca para cerrar.';
+  a.textContent = '🔇 La voz no responde. En Ajustes del móvil > Aplicaciones > Chrome, pulsa Forzar detención ' +
+    'y vuelve a abrir la página (cerrarlo desde apps recientes no basta). Si sigue sin sonar, haz lo mismo con ' +
+    '«Reconocimiento y síntesis de voz de Google». Toca para cerrar.';
   a.style.display = 'block';
 }
 function ocultarAvisoVoz(){ const a = $('#avisoVoz'); if (a) a.style.display = 'none'; }
