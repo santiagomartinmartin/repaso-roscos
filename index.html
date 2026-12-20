@@ -536,18 +536,57 @@ function elegirVoz(guardada, pista){
 const NOMBRE_LETRA = {A:'a', B:'be', C:'ce', D:'de', E:'e', F:'efe', G:'ge', H:'hache', I:'i', J:'jota', K:'ka',
   L:'ele', M:'eme', N:'ene', Ñ:'eñe', O:'o', P:'pe', Q:'cu', R:'erre', S:'ese', T:'te', U:'u', V:'uve',
   W:'uve doble', X:'equis', Y:'i griega', Z:'zeta'};
-function decir(texto, cual){
-  if (!tts || !voz.on || !texto) return;
+// En Android el motor de voz a veces se queda colgado sin dar error (hasta ahora solo se
+// arreglaba reiniciando el móvil). Si la locución no empieza en unos segundos, se
+// reintenta despertando el motor y sin fijar la voz (tras un reinicio del motor los
+// objetos de voz guardados dejan de valer); si tampoco, se avisa en pantalla.
+const ESPERA_VOZ = 2500;
+function decir(texto, cual, alAcabar, intento = 0){
+  if (!tts || !texto || (!voz.on && !intento)) return;   // el reintento sigue aunque «Probar» ya haya restaurado voz.on
   tts.cancel();
+  if (tts.paused) tts.resume();
   const u = new SpeechSynthesisUtterance(texto);
-  const v = cual === 'resp' ? elegirVoz(voz.vResp, 'eeg') : elegirVoz(voz.vDef, 'eed');
+  const v = intento ? null : (cual === 'resp' ? elegirVoz(voz.vResp, 'eeg') : elegirVoz(voz.vDef, 'eed'));
   if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'es-ES';
   u.rate = Number(cual === 'resp' ? voz.rResp : voz.rDef) || 1;
-  u.onend = u.onerror = () => { if (locucion === u) locucion = null; mantenerSesion(); };
+  let empezada = false, reintentada = false;
+  const reintentar = () => {
+    if (reintentada || locucion !== u) return;
+    reintentada = true;
+    if (intento) { locucion = null; avisarVoz(); mantenerSesion(); return; }
+    cargarVoces();
+    setTimeout(() => { if (locucion === u) decir(texto, cual, alAcabar, 1); }, 150);
+  };
+  u.onstart = () => { empezada = true; ocultarAvisoVoz(); };
+  u.onend = () => {
+    if (locucion !== u) return;
+    if (!empezada) { reintentar(); return; }     // acabó sin llegar a sonar
+    locucion = null; mantenerSesion(); if (alAcabar) alAcabar();
+  };
+  u.onerror = e => {
+    if (locucion !== u) return;
+    if (e && (e.error === 'interrupted' || e.error === 'canceled')) { locucion = null; return; }
+    reintentar();
+  };
   locucion = u;
   tts.speak(u);
+  setTimeout(() => { if (!empezada && locucion === u) reintentar(); }, ESPERA_VOZ);
 }
-function callar(){ if (tts) tts.cancel(); locucion = null; }
+function avisarVoz(){
+  let a = $('#avisoVoz');
+  if (!a) {
+    a = document.createElement('div'); a.id = 'avisoVoz'; a.setAttribute('role', 'alert');
+    a.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99;padding:12px 14px;border-radius:10px;' +
+      'background:#7a2a00;color:#fff;font-size:15px;line-height:1.35;box-shadow:0 4px 16px rgba(0,0,0,.35)';
+    a.onclick = ocultarAvisoVoz;
+    document.body.appendChild(a);
+  }
+  a.textContent = '🔇 La voz del móvil no responde. Cierra Chrome del todo (o fuerza la detención de ' +
+    '«Servicios de voz de Google» en Ajustes > Aplicaciones) y vuelve a abrir la página. Toca para cerrar.';
+  a.style.display = 'block';
+}
+function ocultarAvisoVoz(){ const a = $('#avisoVoz'); if (a) a.style.display = 'none'; }
+function callar(){ locucion = null; if (tts) tts.cancel(); }
 function leerPregunta(){
   const r = partida.filas[partida.idx];
   decir(`${prefijo(r)} la ${NOMBRE_LETRA[r.l] || r.l}. ${limpiarDef(r.d)}`, 'def');
@@ -1043,9 +1082,8 @@ $('#bProbarVoz').onclick = () => {
   guardarVoz();
   if (!tts) { alert('Este navegador no puede leer en voz alta.'); return; }
   const on = voz.on; voz.on = true;
-  decir('Con la a. Instrumento para hacer cálculos.', 'def');
-  const u = locucion; voz.on = on;
-  if (u) u.onend = () => { locucion = null; voz.on = true; decir('ábaco', 'resp'); voz.on = on; };
+  decir('Con la a. Instrumento para hacer cálculos.', 'def', () => { voz.on = true; decir('ábaco', 'resp'); voz.on = on; });
+  voz.on = on;
 };
 $('#bGuardarCfg').onclick = () => {
   cfg = {url: $('#cfgUrl').value.trim() || CFG_DEF.url, modelo: $('#cfgModelo').value.trim() || CFG_DEF.modelo,
