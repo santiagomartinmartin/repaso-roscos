@@ -788,7 +788,7 @@ function pintarItems(cont, items, pref){
         <label>Palabra</label><input data-f="palabra" value="${esc(it.palabra)}">
         <label>Definición</label><textarea data-f="def">${esc(it.def)}</textarea>
         <label>Mazo</label><select data-f="mazo">${opcionesMazo(it.mazo)}</select>
-        ${it.existentes && it.existentes.length ? `<div class="existente"><b>Ya existe en Anki:</b><ul>${
+        ${it.existentes && it.existentes.length ? `<div class="existente"><b>Ya existe en el mazo ${esc(it.mazo)}:</b><ul>${
           it.existentes.map(n => `<li><b>${esc(n.palabra)}</b>: ${esc(textoPlano(n.def))}</li>`).join('')
         }</ul><div style="margin-top:6px">He puesto <b>${esc(it.palabra)}</b> como palabra nueva. Cámbiala si hace falta y vuelve a pulsar Enviar, o desmárcala si ya la tienes.</div></div>` : ''}
       </div>
@@ -798,8 +798,9 @@ function pintarItems(cont, items, pref){
     const it = items[+div.dataset.i];
     div.querySelector('input[type=checkbox]').onchange = e => { it.sel = e.target.checked; div.classList.toggle('sel', it.sel); };
     div.querySelectorAll('[data-f]').forEach(inp => inp.oninput = inp.onchange = () => {
+      const cambia = it[inp.dataset.f] !== inp.value;
       it[inp.dataset.f] = inp.value;
-      if (inp.dataset.f === 'palabra') { it.existentes = null; it.confirmado = false; }
+      if (cambia && (inp.dataset.f === 'palabra' || inp.dataset.f === 'mazo')) { it.existentes = null; it.confirmado = false; }
     });
   });
 }
@@ -836,10 +837,12 @@ async function cargarMazos(){
 function inicial(letra){ const l = letra.toLowerCase(); return l === 'y' ? 'y griega' : l; }
 function qEsc(s){ return s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\*/g,'\\*').replace(/_/g,'\\_'); }
 function base(p){ return p.replace(/\s*\(\d+\)\s*$/, '').trim(); }
-async function buscarExistentes(palabra){
+// Solo cuentan como repetidas las notas del mismo mazo (sin sus submazos): en otro
+// mazo la misma palabra puede estar sin numerar.
+async function buscarExistentes(palabra, mazo){
   const b = qEsc(base(palabra));
-  const campo = cfg.fPal;
-  const q = `"note:${qEsc(cfg.modelo)}" ("${campo}:${b}" OR "${campo}:${b} (*)")`;
+  const campo = cfg.fPal, m = qEsc(mazo);
+  const q = `"note:${qEsc(cfg.modelo)}" "deck:${m}" -"deck:${m}::*" ("${campo}:${b}" OR "${campo}:${b} (*)")`;
   const ids = await anki('findNotes', {query: q});
   if (!ids || !ids.length) return [];
   const info = await anki('notesInfo', {notes: ids});
@@ -863,7 +866,7 @@ async function enviar(items){
   for (const it of items.filter(x => x.sel && !x.enviada)) {
     try {
       if (!it.confirmado) {
-        const ex = await buscarExistentes(it.palabra);
+        const ex = await buscarExistentes(it.palabra, it.mazo);
         const mismo = ex.some(n => textoPlano(n.palabra).toLowerCase() === it.palabra.trim().toLowerCase());
         if (ex.length && (mismo || !it.existentes)) {
           it.existentes = ex;
