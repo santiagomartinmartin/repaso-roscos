@@ -866,7 +866,9 @@ function pintarItems(cont, items, pref){
         <label>Mazo</label><select data-f="mazo">${opcionesMazo(it.mazo)}</select>
         ${it.existentes && it.existentes.length ? `<div class="existente"><b>Ya existe en el mazo ${esc(it.mazo)}:</b><ul>${
           it.existentes.map(n => `<li><b>${esc(n.palabra)}</b>: ${esc(textoPlano(n.def))}</li>`).join('')
-        }</ul><div style="margin-top:6px">He puesto <b>${esc(it.palabra)}</b> como palabra nueva. Cámbiala si hace falta y vuelve a pulsar Enviar, o desmárcala si ya la tienes.</div></div>` : ''}
+        }</ul><div style="margin-top:6px">${it.sinNumerar
+          ? `He puesto <b>${esc(it.palabra)}</b> como palabra nueva. Cámbiala si hace falta y vuelve a pulsar Enviar, o desmárcala si ya la tienes.`
+          : `Si aun así quieres añadir <b>${esc(it.palabra)}</b>, vuelve a pulsar Enviar. Si ya la tienes, desmárcala.`}</div></div>` : ''}
       </div>
       ${it.estado ? `<div class="estado ${it.estado.startsWith('✓') ? 'ok' : 'ko'}">${esc(it.estado)}</div>` : ''}
     </div>`).join('');
@@ -922,16 +924,25 @@ async function cargarMazos(){
 function inicial(letra){ const l = letra.toLowerCase(); return l === 'y' ? 'y griega' : l; }
 function qEsc(s){ return s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\*/g,'\\*').replace(/_/g,'\\_'); }
 function base(p){ return p.replace(/\s*\(\d+\)\s*$/, '').trim(); }
+// Varias soluciones válidas para una definición van en la misma nota: «serenata / sereno»
+function soluciones(p){ return p.split('/').map(base).filter(Boolean); }
 // Solo cuentan como repetidas las notas del mismo mazo (sin sus submazos): en otro
 // mazo la misma palabra puede estar sin numerar.
 async function buscarExistentes(palabra, mazo){
-  const b = qEsc(base(palabra));
-  const campo = cfg.fPal, m = qEsc(mazo);
-  const q = `"note:${qEsc(cfg.modelo)}" "deck:${m}" -"deck:${m}::*" ("${campo}:${b}" OR "${campo}:${b} (*)")`;
+  const campo = cfg.fPal, m = qEsc(mazo), mias = soluciones(palabra);
+  if (!mias.length) return [];
+  // (sin pasar a minúsculas: Anki puede distinguir Á de á)
+  // cada solución, sola (con o sin número) o dentro de una nota con varias
+  const cond = mias.map(qEsc).flatMap(b => [b, `${b} (*)`, `*${b}*/*`, `*/*${b}*`]).map(x => `"${campo}:${x}"`).join(' OR ');
+  const q = `"note:${qEsc(cfg.modelo)}" "deck:${m}" -"deck:${m}::*" (${cond})`;
   const ids = await anki('findNotes', {query: q});
   if (!ids || !ids.length) return [];
   const info = await anki('notesInfo', {notes: ids});
-  return info.map(n => ({palabra: n.fields[cfg.fPal]?.value ?? '', def: n.fields[cfg.fDef]?.value ?? ''}));
+  return info.map(n => ({palabra: n.fields[cfg.fPal]?.value ?? '', def: n.fields[cfg.fDef]?.value ?? ''}))
+    .filter(n => {  // los comodines también traen trozos de palabra («asta» en «pasta / …»)
+      const p = textoPlano(n.palabra);
+      return !p.includes('/') || soluciones(p).some(x => mias.some(y => x.toLowerCase() === y.toLowerCase()));
+    });
 }
 function siguienteNumero(palabra, existentes){
   const b = base(palabra);
@@ -952,7 +963,8 @@ async function enviar(items){
     try {
       if (!it.confirmado) {
         const ex = await buscarExistentes(it.palabra, it.mazo);
-        const mismo = ex.some(n => textoPlano(n.palabra).toLowerCase() === it.palabra.trim().toLowerCase());
+        // con varias soluciones se avisa, pero no se numera
+        const mismo = !it.palabra.includes('/') && ex.some(n => textoPlano(n.palabra).toLowerCase() === it.palabra.trim().toLowerCase());
         if (ex.length && (mismo || !it.existentes)) {
           it.existentes = ex;
           it.sinNumerar = mismo ? it.palabra : null;
